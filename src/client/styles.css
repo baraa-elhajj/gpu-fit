@@ -1,11 +1,25 @@
 @import "tailwindcss";
 
 /*
- * Design tokens from the PRD, used as Tailwind classes (bg-mask, text-silk, font-sans).
- * M3 adds the rest, with the Yes, Slow and No colors switched by a data-verdict attribute.
+ * Design tokens from the PRD, as Tailwind classes: bg-mask, fill-chip, stroke-trace and so on.
+ * mask, trace, silk and metal change with the verdict: theme.ts sets them on the page for each state.
+ * The values here are the idle board's.
  */
 @theme {
   --font-sans: "Saira Variable", sans-serif;
+
   --color-mask: #1b3f8b;
+  --color-trace: #2a52a6;
   --color-silk: #ffffff;
+  --color-metal: #e3b75f;
+
+  --color-chip: #242427;
+  --color-well: #38383d;
+  --color-weights: #f7f4ea;
+  --color-context: #74cdeb;
+  --color-hatch: #707077;
+
+  --color-mark-yes: #3ddc91;
+  --color-mark-slow: #f0bc1e;
+  --color-mark-no: #ff6b63;
 }
