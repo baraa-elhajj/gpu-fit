@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens from the PRD, used as Tailwind classes (bg-mask, text-silk, font-sans).
+ * M3 adds the rest, with the Yes, Slow and No colors switched by a data-verdict attribute.
+ */
+@theme {
+  --font-sans: "Saira Variable", sans-serif;
+  --color-mask: #1b3f8b;
+  --color-silk: #ffffff;
+}
