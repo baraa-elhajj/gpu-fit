@@ -116,7 +116,7 @@ describe("a check", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Can the RTX 4090 24 GB run Qwen3 32B?");
 
     await user.click(screen.getByRole("button", { name: "RTX 4090 24 GB" }));
-    const ram = screen.getByRole("spinbutton", { name: "System RAM for picked NVIDIA cards" });
+    const ram = screen.getByRole("spinbutton", { name: "System RAM" });
     await user.clear(ram);
     await user.type(ram, "64");
     expect(location.search).toContain("gpu=RTX%204090&mem=24&ram=64");
@@ -223,6 +223,34 @@ describe("model search", () => {
 });
 
 describe("hardware", () => {
+  test("System RAM changes this computer's card too, and this computer's amount goes back to it", async () => {
+    const user = await pickQwen();
+    await user.click(screen.getByRole("button", { name: "RTX 4060 Ti 16 GB" }));
+    const ram = screen.getByRole("spinbutton", { name: "System RAM" }) as HTMLInputElement;
+    expect(ram.value).toBe("32");
+    // 15 GB of VRAM and 4 GB of RAM it can use: short of the 20.8 GB Qwen3 32B needs.
+    await user.clear(ram);
+    await user.type(ram, "8");
+    expect(answer().textContent).toBe("No, it won't fit.Short by 1.8 GB, even with system RAM.");
+    // Still this computer's card ("my"), with the open picker inside the question.
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^Can my RTX 4060 Ti 16 GB/);
+    expect(location.search).toBe("?ram=8&repo=unsloth/Qwen3-32B-GGUF&file=Q4_K_M&ctx=8K");
+    await user.clear(ram);
+    await user.type(ram, "32");
+    expect(answer().textContent).toBe("It runs, but slowly.5.8 GB spills into system RAM.");
+    expect(location.search).toBe("?repo=unsloth/Qwen3-32B-GGUF&file=Q4_K_M&ctx=8K");
+  });
+
+  test("with an Apple chip chosen there's no RAM field: its memory is the chip's", async () => {
+    const user = await pickQwen();
+    await user.click(screen.getByRole("button", { name: "RTX 4060 Ti 16 GB" }));
+    await user.type(screen.getByRole("combobox", { name: "Search NVIDIA cards and Apple chips" }), "m4 pro 48");
+    await user.keyboard("{Enter}");
+    await user.click(screen.getByRole("button", { name: "M4 Pro 48 GB" }));
+    expect(screen.getByRole("dialog", { name: "Pick the hardware" })).toBeTruthy();
+    expect(screen.queryByRole("spinbutton", { name: "System RAM" })).toBeNull();
+  });
+
   test("Yes on the detected card, but other apps hold the VRAM it needs", async () => {
     hardware = { ...desktop, detected: { ...desktop.detected!, vramUsed: 12 * GiB } as HardwareInfo["detected"] };
     start("?repo=bartowski/Meta-Llama-3.1-8B-Instruct-GGUF");

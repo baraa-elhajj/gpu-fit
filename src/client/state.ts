@@ -21,7 +21,7 @@ export type State = {
   info?: HardwareInfo;
   gpus?: GpuOption[];
   choice: HardwareChoice;
-  /** System RAM for picked NVIDIA cards; this computer's when unset. */
+  /** System RAM for NVIDIA cards, this computer's or picked ones; this computer's own when unset. */
   ram?: number;
   model: ModelState;
   /** The chosen file's label, e.g. "Q4_K_M". */
@@ -34,7 +34,8 @@ export type Action =
   | { type: "hardwareLoaded"; info: HardwareInfo }
   | { type: "gpusLoaded"; gpus: GpuOption[] }
   | { type: "chooseHardware"; choice: HardwareChoice }
-  | { type: "setRam"; ram: number }
+  /** No `ram` goes back to this computer's own. */
+  | { type: "setRam"; ram?: number }
   | { type: "readModel"; repo: string }
   | { type: "modelLoaded"; model: Model }
   | { type: "modelFailed"; repo: string; failure: RequestFailure }
@@ -100,7 +101,11 @@ export function chosenHardware(state: State): Hardware | undefined {
   const { info, gpus, choice } = state;
   if (!info) return undefined;
   const cards = thisComputer(info);
-  if (choice.kind === "this") return cards[choice.index] ?? cards[0];
+  if (choice.kind === "this") {
+    const card = cards[choice.index] ?? cards[0];
+    // Its RAM can be changed too, to see what more or less would do. Apple's memory is the chip's.
+    return card?.kind === "nvidia" && state.ram !== undefined ? { ...card, ram: state.ram } : card;
+  }
   const option = gpus?.find((gpu) => gpu.name === choice.name);
   // A card the list doesn't have, say from an edited URL, falls back to this computer.
   if (!option) return gpus ? cards[0] : undefined;
@@ -150,8 +155,8 @@ export function urlFromState(state: State): string {
   if (choice.kind === "picked") {
     params.set("gpu", choice.name);
     params.set("mem", formatMemory(choice.memory));
-    if (state.ram !== undefined) params.set("ram", formatMemory(state.ram));
   }
+  if (state.ram !== undefined) params.set("ram", formatMemory(state.ram));
   const repo = modelRepo(state);
   if (repo) {
     params.set("repo", repo);

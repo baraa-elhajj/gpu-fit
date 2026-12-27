@@ -62,12 +62,25 @@ describe("hardware", () => {
     expect(chosenHardware(reducer(picked, { type: "setRam", ram: 64 * GiB }))).toMatchObject({ ram: 64 * GiB });
   });
 
-  test("the RAM setting only applies to picked NVIDIA cards", () => {
+  test("the RAM setting applies to this computer's NVIDIA cards too, and the URL keeps it", () => {
     const withRam = reducer(base, { type: "setRam", ram: 64 * GiB });
-    expect(chosenHardware(withRam)?.ram).toBe(32 * GiB);
-    expect(urlFromState(withRam)).toBe("");
-    const mac: State = { ...withRam, choice: { kind: "picked", name: "M4 Pro", memory: 24 * GiB } };
-    expect(chosenHardware(mac)?.ram).toBe(24 * GiB);
+    expect(chosenHardware(withRam)).toEqual({ ...info.detected, ram: 64 * GiB });
+    expect(urlFromState(withRam)).toBe("?ram=64");
+    expect(stateFromUrl("?ram=64").ram).toBe(64 * GiB);
+    // No RAM goes back to this computer's own.
+    expect(chosenHardware(reducer(withRam, { type: "setRam" }))?.ram).toBe(32 * GiB);
+    expect(urlFromState(reducer(withRam, { type: "setRam" }))).toBe("");
+  });
+
+  test("an Apple chip's memory is its own: the RAM setting doesn't change it", () => {
+    const withRam = reducer(base, { type: "setRam", ram: 64 * GiB });
+    const picked: State = { ...withRam, choice: { kind: "picked", name: "M4 Pro", memory: 24 * GiB } };
+    expect(chosenHardware(picked)?.ram).toBe(24 * GiB);
+    const detected: State = {
+      ...withRam,
+      info: { detected: { kind: "apple", name: "M4 Pro", source: "detected", ram: 48 * GiB, gpuLimit: 36 * GiB }, others: [], ram: 48 * GiB },
+    };
+    expect(chosenHardware(detected)?.ram).toBe(48 * GiB);
   });
 
   test("a card the list doesn't have falls back to this computer", () => {
