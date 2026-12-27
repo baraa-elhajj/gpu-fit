@@ -23,6 +23,8 @@ export type ScreenProps = {
   /** The question, with the hardware and model pickers in it. */
   question: ReactNode;
   answer: string;
+  /** The answer is still coming: three dots after it appear one by one. */
+  loading?: boolean;
   detail: ReactNode;
   /** An extra line under the detail: the VRAM-in-use warning. */
   notice?: string;
@@ -40,7 +42,7 @@ export type ScreenProps = {
  * controls. It fills the window. Below 900px it scrolls instead: legend under the answer, RAM under
  * VRAM, controls stacked.
  */
-export function Screen({ state, question, answer, detail, notice, legend, board, noBoard, controls }: ScreenProps) {
+export function Screen({ state, question, answer, loading, detail, notice, legend, board, noBoard, controls }: ScreenProps) {
   return (
     <div
       style={stateColors(state)}
@@ -52,8 +54,16 @@ export function Screen({ state, question, answer, detail, notice, legend, board,
             {/* Small screens open the pickers under the whole question, so it anchors them. */}
             <h1 className="text-[34px] leading-tight font-[450] max-wide:relative max-wide:text-[22px]">{question}</h1>
             <div aria-live="polite">
-              <p className="mt-4 text-[74px] leading-none font-extrabold font-stretch-125% max-wide:mt-3 max-wide:text-[40px]">{answer}</p>
-              <p className="mt-3 text-2xl font-medium max-wide:mt-2 max-wide:text-[18px]">{detail}</p>
+              <p className="mt-4 text-[74px] leading-none font-extrabold font-stretch-125% max-wide:mt-3 max-wide:text-[40px]">
+                {answer}
+                {loading && (
+                  <span aria-hidden className="motion-safe:animate-dots">
+                    ...
+                  </span>
+                )}
+              </p>
+              {/* Keeps its line when empty, so the board doesn't move when the answer comes. */}
+              <p className="mt-3 min-h-[1lh] text-2xl font-medium max-wide:mt-2 max-wide:text-[18px]">{detail}</p>
               {notice && <p className="mt-1.5 text-[19px] font-semibold max-wide:text-[16px]">{notice}</p>}
             </div>
           </div>

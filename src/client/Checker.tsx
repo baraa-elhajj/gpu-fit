@@ -64,6 +64,7 @@ export function Checker({ state, dispatch }: { state: State; dispatch: Dispatch<
         </>
       }
       answer={answer}
+      loading={hardware !== undefined && state.model.status === "reading"}
       detail={
         <>
           {detail}

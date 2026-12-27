@@ -33,6 +33,7 @@
   --animate-chip-fill: chip-fill ease-out both;
   --animate-chevron: chevron 1.2s linear infinite;
   --animate-sweep: sweep 1.6s ease-in-out infinite;
+  --animate-dots: dots 1.6s step-end infinite;
 
   /* A model loads: each chip fills top to bottom, one after another. */
   @keyframes chip-fill {
@@ -57,6 +58,22 @@
     }
     to {
       transform: translateX(var(--sweep-to));
+    }
+  }
+  /* Reading the model: the answer's three dots appear one by one, then start over. */
+  @keyframes dots {
+    0% {
+      clip-path: inset(0 100% 0 0);
+    }
+    25% {
+      clip-path: inset(0 66.67% 0 0);
+    }
+    50% {
+      clip-path: inset(0 33.33% 0 0);
+    }
+    75%,
+    100% {
+      clip-path: inset(0);
     }
   }
 }

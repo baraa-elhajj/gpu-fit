@@ -16,7 +16,8 @@ export function hardwareLabel(hardware: Hardware): string {
 /** The answer and the line under it, from the PRD's text table. */
 export function answerText(hardware: Hardware, result: Verdict | "idle" | "reading"): { answer: string; detail: string } {
   if (result === "idle") return { answer: "Which model?", detail: "Search Hugging Face by name." };
-  if (result === "reading") return { answer: "Reading the model.", detail: "Getting its file list and header from Hugging Face." };
+  // Screen adds the dots after it, appearing one by one.
+  if (result === "reading") return { answer: "Reading the model", detail: "" };
   const apple = hardware.kind === "apple";
   switch (result.answer) {
     case "yes":

@@ -88,11 +88,24 @@ test.describe("motion", () => {
     expect(await running()).toEqual(["chevron", "chevron", "chevron"]);
   });
 
-  test("reading a header sweeps the chips", async ({ page }) => {
+  test("reading a header sweeps the chips, and the answer's dots appear one by one", async ({ page }) => {
     await standInServer(page);
     await page.route("**/api/model*", () => {}); // never answers
     await page.goto("/?repo=unsloth/Qwen3-32B-GGUF");
-    await expect(answer(page)).toContainText("Reading the model.");
-    expect(await page.evaluate(() => document.getAnimations().map((a) => (a as CSSAnimation).animationName))).toEqual(["sweep"]);
+    await expect(answer(page)).toHaveText(/^Reading the model\.\.\./);
+    const names = await page.evaluate(() => document.getAnimations().map((a) => (a as CSSAnimation).animationName));
+    expect(names.sort()).toEqual(["dots", "sweep"]);
+    // How much of "..." shows at each quarter of the 1.6 s loop: none, one dot, two, all three.
+    const shown = await page.evaluate(() => {
+      const dots = document.getAnimations().find((a) => (a as CSSAnimation).animationName === "dots")!;
+      const span = (dots.effect as KeyframeEffect).target as HTMLElement;
+      dots.pause();
+      return [200, 600, 1000, 1400].map((time) => {
+        dots.currentTime = time;
+        const right = getComputedStyle(span).clipPath.match(/inset\(\S+ (\S+)/)?.[1];
+        return right === undefined || right === "0px" ? 3 : Math.round(3 - (3 * parseFloat(right)) / 100);
+      });
+    });
+    expect(shown).toEqual([0, 1, 2, 3]);
   });
 });
