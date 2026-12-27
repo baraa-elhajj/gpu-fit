@@ -1,6 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch } from "react";
 import type { GpuOption, Hardware, HardwareInfo } from "../../shared/types.js";
-import { GiB } from "../../shared/units.js";
 import { formatMemory, hardwareLabel } from "../copy.js";
 import { thisComputer, type Action, type HardwareChoice } from "../state.js";
 import { focusSoon, useDismiss } from "./useDismiss.js";
@@ -45,7 +44,6 @@ type PickerProps = {
   info: HardwareInfo;
   gpus?: GpuOption[];
   choice: HardwareChoice;
-  ram?: number;
   dispatch: Dispatch<Action>;
 };
 
@@ -77,7 +75,6 @@ export function GpuField({ hardware, ...picker }: PickerProps & { hardware: Hard
       {open && (
         <HardwarePicker
           {...picker}
-          hardware={hardware}
           onDone={() => close(true)}
           className="absolute top-full left-0 z-30 mt-3 max-h-[min(560px,70vh)] w-[480px] max-w-[calc(100vw-2rem)] shadow-2xl max-wide:inset-x-0 max-wide:w-auto max-wide:max-w-none"
         />
@@ -87,20 +84,10 @@ export function GpuField({ hardware, ...picker }: PickerProps & { hardware: Hard
 }
 
 /**
- * Search, this computer's cards, every NVIDIA card and Apple chip, and the system RAM for NVIDIA cards.
- * Floats under the hardware's name, or sits in the board's place when no GPU was found. An Apple
- * chip's memory is the chip's own, so there's no RAM field while one is chosen.
+ * Search, this computer's cards, and every NVIDIA card and Apple chip. Floats under the hardware's
+ * name, or sits in the board's place when no GPU was found. System RAM is edited on the board.
  */
-export function HardwarePicker({
-  info,
-  gpus,
-  choice,
-  ram,
-  dispatch,
-  hardware,
-  onDone,
-  className = "",
-}: PickerProps & { hardware?: Hardware; onDone?: () => void; className?: string }) {
+export function HardwarePicker({ info, gpus, choice, dispatch, onDone, className = "" }: PickerProps & { onDone?: () => void; className?: string }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const listId = useId();
@@ -189,41 +176,6 @@ export function HardwarePicker({
         ))}
         {rows.length === 0 && <li className="px-3 py-2 text-white/70">No hardware matches "{query.trim()}".</li>}
       </ul>
-      {hardware?.kind !== "apple" && <RamField ram={ram ?? info.ram} own={info.ram} dispatch={dispatch} />}
-    </div>
-  );
-}
-
-/**
- * System RAM for NVIDIA cards, this computer's or picked ones: this computer's (`own`) to start with,
- * and editable. Typing this computer's amount goes back to its exact bytes.
- */
-function RamField({ ram, own, dispatch }: { ram: number; own: number; dispatch: Dispatch<Action> }) {
-  const [text, setText] = useState(formatMemory(ram));
-  const id = useId();
-  return (
-    <div className="flex items-center gap-3 border-t-2 border-well px-5 py-3 text-[16px]">
-      <label htmlFor={id} className="flex-1">
-        System RAM
-      </label>
-      <input
-        id={id}
-        type="number"
-        inputMode="decimal"
-        min={1}
-        max={4096}
-        step={1}
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
-          const gb = Number(event.target.value);
-          if (event.target.value && gb >= 1 && gb <= 4096) {
-            dispatch({ type: "setRam", ram: gb === Number(formatMemory(own)) ? undefined : gb * GiB });
-          }
-        }}
-        className="w-20 rounded-md bg-well px-2 py-1 text-right focus:outline-3 focus:outline-white"
-      />
-      <span>GB</span>
     </div>
   );
 }

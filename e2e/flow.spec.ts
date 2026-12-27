@@ -26,6 +26,17 @@ test("the whole flow works by keyboard", async ({ page }) => {
   expect(await focusRing(page)).toBe("3px");
   const afterLoad = requests.length;
 
+  // System RAM, on the board: Tab to it, Enter opens its field with the size selected, Enter applies.
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "System RAM, 32 GB" })).toBeFocused();
+  expect(await focusRing(page)).toBe("3px");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("spinbutton", { name: "System RAM in GB" })).toBeFocused();
+  await page.keyboard.type("64");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "System RAM, 64 GB" })).toBeFocused();
+  await expect(page).toHaveURL(/\?ram=64&/);
+
   // Quantization: Tab past "All 26 versions" into the radio group, then arrow keys.
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "All 26 versions" })).toBeFocused();
@@ -45,7 +56,7 @@ test("the whole flow works by keyboard", async ({ page }) => {
   await expect(slider).toHaveAttribute("aria-valuetext", /^40K tokens/);
 
   // Hardware: back to the GPU's name, open the picker, search, Enter.
-  for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+Tab");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("Shift+Tab");
   await expect(page.getByRole("button", { name: "RTX 4060 Ti 16 GB" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("combobox", { name: "Search NVIDIA cards and Apple chips" })).toBeFocused();
@@ -124,11 +135,53 @@ test("hovering a chip says what one chip holds, and on a hatched chip what hatch
   await expect(tip).toBeHidden();
 });
 
+test("System RAM is edited on its label on the board, for this computer's card too", async ({ page }) => {
+  await standInServer(page);
+  await page.goto("/?repo=unsloth/Qwen3-32B-GGUF");
+  await expect(answer(page)).toContainText("It runs, but slowly.");
+  // The label is on the board, over the RAM module on its right.
+  const label = (await page.getByRole("button", { name: "System RAM, 32 GB" }).boundingBox())!;
+  const board = (await page.getByRole("img").boundingBox())!;
+  expect(label.x).toBeGreaterThan(board.x + board.width / 2);
+  expect(label.y).toBeLessThan(board.y + 40);
+
+  const field = page.getByRole("spinbutton", { name: "System RAM in GB" });
+  await page.getByRole("button", { name: "System RAM, 32 GB" }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("32");
+  // 15 GB of VRAM and 4 GB of RAM it can use: short of the 20.8 GB Qwen3 32B needs.
+  await field.fill("8");
+  await field.press("Enter");
+  await expect(answer(page)).toHaveText("No, it won't fit.Short by 1.8 GB, even with system RAM.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Can my RTX 4060 Ti 16 GB run Qwen3 32B?");
+  await expect(page).toHaveURL(/\?ram=8&repo=/);
+
+  // Escape leaves it as it was.
+  await page.getByRole("button", { name: "System RAM, 8 GB" }).click();
+  await field.fill("64");
+  await field.press("Escape");
+  await expect(page.getByRole("button", { name: "System RAM, 8 GB" })).toBeFocused();
+
+  // Clicking away applies it, and this computer's own amount goes back to it.
+  await page.getByRole("button", { name: "System RAM, 8 GB" }).click();
+  await field.fill("32");
+  await page.mouse.click(5, 5);
+  await expect(answer(page)).toContainText("It runs, but slowly.");
+  await expect(page).toHaveURL(/\?repo=unsloth\/Qwen3-32B-GGUF&file=Q4_K_M&ctx=8K$/);
+
+  // An Apple chip's memory is the chip's: nothing to edit.
+  await page.getByRole("button", { name: "RTX 4060 Ti 16 GB" }).click();
+  await page.keyboard.type("m4 pro 48");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Can the M4 Pro 48 GB run Qwen3 32B?");
+  await expect(page.getByRole("button", { name: /^System RAM/ })).toHaveCount(0);
+});
+
 test("buttons show the pointer cursor", async ({ page }) => {
   await standInServer(page);
   await page.goto("/?repo=unsloth/Qwen3-32B-GGUF");
   await expect(answer(page)).toContainText("It runs, but slowly.");
-  for (const name of ["All 26 versions", "Qwen3 32B", "RTX 4060 Ti 16 GB"]) {
+  for (const name of ["All 26 versions", "Qwen3 32B", "RTX 4060 Ti 16 GB", "System RAM, 32 GB"]) {
     await expect(page.getByRole("button", { name })).toHaveCSS("cursor", "pointer");
   }
 });

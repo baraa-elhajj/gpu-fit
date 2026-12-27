@@ -154,7 +154,17 @@ export type BoardProps = {
   fillIn?: boolean;
   /** A header is being read: a highlight sweeps the empty chips. */
   sweep?: boolean;
+  /**
+   * The RAM label is an editable HTML label laid over the board (`RamLabel`): draw it invisible, as
+   * `data-ram-label`, for that one to measure and cover.
+   */
+  ramEditable?: boolean;
 };
+
+/** Labels' size in board units: shrunk boards keep their text readable, up to the room the labels have. */
+export function labelSizeFor(scale: number): number {
+  return Math.min(MAX_LABEL_SIZE, Math.max(LABEL_SIZE, MIN_TEXT / scale));
+}
 
 /** Where a chip falls in the fill order, for the fill-in motion; and whether it's the last one filled. */
 type Order = { rank: number; total: number; last: boolean };
@@ -163,15 +173,14 @@ type Order = { rank: number; total: number; last: boolean };
  * The circuit board, read left to right: the GPU, its memory, the link, system RAM,
  * then whatever has nowhere to go, running off the screen.
  */
-export function Board({ hardware, layout, state, label, scale, vertical = false, fillIn = false, sweep = false }: BoardProps) {
+export function Board({ hardware, layout, state, label, scale, vertical = false, fillIn = false, sweep = false, ramEditable = false }: BoardProps) {
   const hatch = useId();
   const chipsClip = useId();
   const sheen = useId();
   const geometry = boardGeometry(hardware, layout, vertical);
   const [first, second] = layout.regions;
   const memoryEnd = geometry.firstEnd;
-  // Shrunk boards keep their text readable, up to the room the labels have.
-  const labelSize = Math.min(MAX_LABEL_SIZE, Math.max(LABEL_SIZE, MIN_TEXT / scale));
+  const labelSize = labelSizeFor(scale);
   const nameSize = Math.min(MAX_GPU_NAME_SIZE, Math.max(GPU_NAME_SIZE, MIN_TEXT / scale));
 
   // Chips fill VRAM (or the pool) first, then RAM, then what doesn't fit: count them in that order.
@@ -232,7 +241,7 @@ export function Board({ hardware, layout, state, label, scale, vertical = false,
           <Label x={geometry.memory.x} y={LABEL_Y} size={labelSize}>
             VRAM, {formatMemory(first!.bytes)} GB
           </Label>
-          <Label {...geometry.ramLabel} size={labelSize}>
+          <Label {...geometry.ramLabel} size={labelSize} ram hidden={ramEditable}>
             System RAM, {formatMemory(second!.bytes)} GB
           </Label>
           <Chips grid={ram!} chips={second!.chips} hatch={hatch} order={orders[1]!} fillIn={fillIn} />
@@ -282,9 +291,11 @@ export function Board({ hardware, layout, state, label, scale, vertical = false,
   );
 }
 
-function Label({ x, y, size, children }: { x: number; y: number; size: number; children: React.ReactNode }) {
+type LabelProps = { x: number; y: number; size: number; children: React.ReactNode; ram?: boolean; hidden?: boolean };
+
+function Label({ x, y, size, children, ram, hidden }: LabelProps) {
   return (
-    <text x={x} y={y} style={{ fontSize: size }} className="fill-silk font-semibold">
+    <text x={x} y={y} style={{ fontSize: size }} data-ram-label={ram || undefined} className={`fill-silk font-semibold ${hidden ? "opacity-0" : ""}`}>
       {children}
     </text>
   );

@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Hardware } from "../shared/types.js";
 import { legendGB } from "../shared/units.js";
-import { Board, boardGeometry } from "./board/Board.js";
+import { Board, boardGeometry, labelSizeFor } from "./board/Board.js";
 import type { BoardLayout } from "./board/layout.js";
 import { chipTip, contextLabel } from "./copy.js";
+import { RamLabel, type RamSetting } from "./controls/RamLabel.js";
 import { stateColors, type BoardState } from "./theme.js";
 import { SMALL_SCREEN, useMediaQuery } from "./useMediaQuery.js";
 import { useSize } from "./useSize.js";
@@ -16,6 +17,8 @@ type BoardInput = {
   fillIn?: boolean;
   /** A header is being read. */
   sweep?: boolean;
+  /** NVIDIA: the system RAM, which its label on the board edits. */
+  ram?: RamSetting;
 };
 
 export type ScreenProps = {
@@ -100,8 +103,9 @@ function Legend({ legend }: { legend: ScreenProps["legend"] }) {
 }
 
 /** The board at its natural size, shrunk to fit the space it has: width and height, or only width on a small screen, which scrolls. */
-function FitBoard(props: BoardInput & { state: BoardState }) {
+function FitBoard({ ram, ...props }: BoardInput & { state: BoardState }) {
   const box = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const size = useSize(box);
   const small = useMediaQuery(SMALL_SCREEN);
   const natural = boardGeometry(props.hardware, props.layout, small);
@@ -109,7 +113,13 @@ function FitBoard(props: BoardInput & { state: BoardState }) {
   const scale = size.width ? Math.min(1, fit) : 0;
   return (
     <div ref={box} className="flex min-h-0 min-w-0 items-center max-wide:block">
-      {scale > 0 && <Board {...props} scale={scale} vertical={small} />}
+      {scale > 0 && (
+        // The board's own box, for the RAM label to sit on the board's.
+        <div ref={frame} className="relative shrink-0">
+          <Board {...props} scale={scale} vertical={small} ramEditable={ram !== undefined} />
+          {ram && <RamLabel frame={frame} fontSize={labelSizeFor(scale) * scale} setting={ram} />}
+        </div>
+      )}
       <ChipTip box={box} unit={props.layout.unit} />
     </div>
   );

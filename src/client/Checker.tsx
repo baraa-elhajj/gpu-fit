@@ -35,7 +35,8 @@ export function Checker({ state, dispatch }: { state: State; dispatch: Dispatch<
   const model = state.model.status === "ready" ? state.model.model : undefined;
   const name = model?.name ?? (repo && modelName(repo));
   const { answer, detail } = screenText(state, hardware, result);
-  const picker = { info: state.info, gpus: state.gpus, choice: state.choice, ram: state.ram, dispatch };
+  const picker = { info: state.info, gpus: state.gpus, choice: state.choice, dispatch };
+  const own = state.info.ram;
   const alert = screenAlert(state, hardware, result, dispatch);
   const shown = alert && !dismissed.includes(alert.key) ? alert : undefined;
 
@@ -66,6 +67,7 @@ export function Checker({ state, dispatch }: { state: State; dispatch: Dispatch<
             label: boardLabel(hardware, name, check && `${answer} ${detail}`),
             fillIn,
             sweep: state.model.status === "reading",
+            ram: hardware.kind === "nvidia" ? { bytes: hardware.ram, own, onChange: (ram) => dispatch({ type: "setRam", ram }) } : undefined,
           }
         }
         // No GPU found: the picker takes the board's place, under the message.
