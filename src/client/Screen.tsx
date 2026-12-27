@@ -1,9 +1,9 @@
-import { useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Hardware } from "../shared/types.js";
 import { legendGB } from "../shared/units.js";
 import { Board, boardGeometry } from "./board/Board.js";
 import type { BoardLayout } from "./board/layout.js";
-import { contextLabel, formatMemory } from "./copy.js";
+import { chipTip, contextLabel } from "./copy.js";
 import { stateColors, type BoardState } from "./theme.js";
 import { SMALL_SCREEN, useMediaQuery } from "./useMediaQuery.js";
 import { useSize } from "./useSize.js";
@@ -26,8 +26,6 @@ export type ScreenProps = {
   /** The answer is still coming: three dots after it appear one by one. */
   loading?: boolean;
   detail: ReactNode;
-  /** An extra line under the detail: the VRAM-in-use warning. */
-  notice?: string;
   /** The checked model's numbers, for the legend. */
   legend?: { weights: number; context: number; tokens: number };
   /** No board without hardware: no GPU found and none picked yet. */
@@ -42,7 +40,7 @@ export type ScreenProps = {
  * controls. It fills the window. Below 900px it scrolls instead: legend under the answer, RAM under
  * VRAM, controls stacked.
  */
-export function Screen({ state, question, answer, loading, detail, notice, legend, board, noBoard, controls }: ScreenProps) {
+export function Screen({ state, question, answer, loading, detail, legend, board, noBoard, controls }: ScreenProps) {
   return (
     <div
       style={stateColors(state)}
@@ -64,10 +62,9 @@ export function Screen({ state, question, answer, loading, detail, notice, legen
               </p>
               {/* Keeps its line when empty, so the board doesn't move when the answer comes. */}
               <p className="mt-3 min-h-[1lh] text-2xl font-medium max-wide:mt-2 max-wide:text-[18px]">{detail}</p>
-              {notice && <p className="mt-1.5 text-[19px] font-semibold max-wide:text-[16px]">{notice}</p>}
             </div>
           </div>
-          <Legend legend={legend} unit={board?.layout.unit} />
+          <Legend legend={legend} />
         </header>
         {board ? <FitBoard {...board} state={state} /> : <div className="min-h-0">{noBoard}</div>}
         {controls}
@@ -76,7 +73,7 @@ export function Screen({ state, question, answer, loading, detail, notice, legen
   );
 }
 
-function Legend({ legend, unit }: { legend: ScreenProps["legend"]; unit?: number }) {
+function Legend({ legend }: { legend: ScreenProps["legend"] }) {
   const parts = legend && legendGB(legend.weights, legend.context);
   return (
     <div className="w-[360px] shrink-0 pt-2 max-wide:w-full max-wide:max-w-[420px] max-wide:pt-0">
@@ -98,7 +95,6 @@ function Legend({ legend, unit }: { legend: ScreenProps["legend"]; unit?: number
           </div>
         </dl>
       )}
-      {unit !== undefined && <p className="mt-3 text-[14px] font-[450]">1 chip = {formatMemory(unit)} GB. Hatched chips stay free.</p>}
     </div>
   );
 }
@@ -114,6 +110,67 @@ function FitBoard(props: BoardInput & { state: BoardState }) {
   return (
     <div ref={box} className="flex min-h-0 min-w-0 items-center max-wide:block">
       {scale > 0 && <Board {...props} scale={scale} vertical={small} />}
+      <ChipTip box={box} unit={props.layout.unit} />
+    </div>
+  );
+}
+
+const TIP_GAP = 8;
+const TIP_MARGIN = 8;
+
+/**
+ * "1 chip = 0.5 GB" over the chip under the pointer, and on a hatched chip what hatching means. A tap
+ * shows it too, until the next tap elsewhere. It keeps its own state, so the board doesn't redraw.
+ */
+function ChipTip({ box, unit }: { box: RefObject<HTMLDivElement | null>; unit: number }) {
+  const [chip, setChip] = useState<Element>();
+  const tip = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const board = box.current;
+    if (!board) return;
+    const chipAt = (event: Event) => (event.target instanceof Element ? (event.target.closest("[data-chip]") ?? undefined) : undefined);
+    const over = (event: PointerEvent) => setChip(chipAt(event));
+    const leave = (event: PointerEvent) => event.pointerType !== "touch" && setChip(undefined);
+    const down = (event: PointerEvent) => !chipAt(event) && setChip(undefined);
+    const hide = () => setChip(undefined);
+    board.addEventListener("pointerover", over);
+    board.addEventListener("pointerleave", leave);
+    document.addEventListener("pointerdown", down);
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    return () => {
+      board.removeEventListener("pointerover", over);
+      board.removeEventListener("pointerleave", leave);
+      document.removeEventListener("pointerdown", down);
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("resize", hide);
+    };
+  }, [box]);
+
+  // Above the chip, or under it near the top of the window; kept inside the window's sides.
+  useLayoutEffect(() => {
+    const element = tip.current;
+    if (!chip || !element) return;
+    const rect = chip.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = element;
+    const center = rect.left + rect.width / 2;
+    const left = Math.min(Math.max(center - width / 2, TIP_MARGIN), window.innerWidth - TIP_MARGIN - width);
+    const above = rect.top - TIP_GAP - height;
+    element.style.left = `${left}px`;
+    element.style.top = `${above >= TIP_MARGIN ? above : rect.bottom + TIP_GAP}px`;
+  }, [chip]);
+
+  if (!chip) return null;
+  const [size, hatched] = chipTip(unit, chip.hasAttribute("data-hatched"));
+  return (
+    <div
+      ref={tip}
+      role="tooltip"
+      className="pointer-events-none fixed top-0 left-0 z-40 rounded-md bg-chip px-3 py-2 text-[14px] leading-snug font-medium text-white shadow-lg"
+    >
+      <p className="font-semibold whitespace-nowrap">{size}</p>
+      {hatched && <p className="whitespace-nowrap">{hatched}</p>}
     </div>
   );
 }

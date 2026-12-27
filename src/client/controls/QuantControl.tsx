@@ -39,7 +39,7 @@ export function QuantControl({ files, selected, verdictFor, onChoose }: QuantCon
             type="button"
             aria-expanded={all}
             onClick={() => setAll(!all)}
-            className="rounded-sm text-[16px] font-medium underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white aria-expanded:font-semibold"
+            className="cursor-pointer rounded-sm text-[16px] font-medium underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white aria-expanded:font-semibold"
           >
             All {files.length} versions
           </button>

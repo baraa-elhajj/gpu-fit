@@ -4,11 +4,12 @@ export type TextProblem = { problem: string; text: string; other?: string };
 
 /**
  * Every piece of visible text that is clipped (cut by a box that hides overflow, cut off with an
- * ellipsis, or off the page) or overlaps other text. Screen-reader-only text is skipped.
+ * ellipsis, or off the page) or overlaps other text in its layer. Screen-reader-only text is skipped.
  */
 export function textProblems(): TextProblem[] {
   const problems: TextProblem[] = [];
-  const pieces: { element: Element; text: string; rect: DOMRect }[] = [];
+  // Text in a modal dialog sits over the dimmed page: only text in the same layer can overlap.
+  const pieces: { element: Element; text: string; rect: DOMRect; layer: Element | null }[] = [];
   const page = { width: document.documentElement.clientWidth, height: document.documentElement.scrollHeight };
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const canvas = document.createElement("canvas").getContext("2d")!;
@@ -59,7 +60,7 @@ export function textProblems(): TextProblem[] {
         if (scrolledAway) break;
       }
       if (scrolledAway) continue;
-      pieces.push({ element, text, rect });
+      pieces.push({ element, text, rect, layer: element.closest("dialog:modal") });
       if (cutBy) problems.push({ problem: `cut by <${cutBy.tagName.toLowerCase()} class="${cutBy.getAttribute("class") ?? ""}">`, text });
       const top = rect.top + scrollY;
       if (rect.left < -1 || rect.right > page.width + 1 || top < -1 || top + rect.height > page.height + 1) {
@@ -75,7 +76,7 @@ export function textProblems(): TextProblem[] {
     for (let j = i + 1; j < pieces.length; j++) {
       const a = pieces[i]!;
       const b = pieces[j]!;
-      if (a.element === b.element || a.element.contains(b.element) || b.element.contains(a.element)) continue;
+      if (a.element === b.element || a.element.contains(b.element) || b.element.contains(a.element) || a.layer !== b.layer) continue;
       const width = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
       const height = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
       // A pixel of slack: line boxes of neighbouring lines can touch.

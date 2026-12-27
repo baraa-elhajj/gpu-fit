@@ -268,7 +268,7 @@ export function Board({ hardware, layout, state, label, scale, vertical = false,
       ))}
 
       {sweep && (
-        <g clipPath={`url(#${chipsClip})`} aria-hidden>
+        <g clipPath={`url(#${chipsClip})`} aria-hidden className="pointer-events-none">
           <rect
             width={WELL * 4}
             height={geometry.height}
@@ -333,7 +333,7 @@ type ChipProps = { x: number; y: number; fill: ChipFill; hatch: string; order?: 
 function Chip({ x, y, fill, hatch, order, fillIn }: ChipProps) {
   const filled = fill.weights + fill.context;
   return (
-    <g transform={`translate(${x} ${y})`} data-last-filled={order?.last || undefined}>
+    <g transform={`translate(${x} ${y})`} data-chip data-hatched={fill.reserved > 0 || undefined} data-last-filled={order?.last || undefined}>
       {[10, 28, 46].map((padX) => (
         <g key={padX} className="fill-metal">
           <rect x={padX} y={-4} width={10} height={6} />
@@ -369,7 +369,9 @@ function Chips({ grid, chips, hatch, order, fillIn }: { grid: Grid; chips: ChipF
 /** Memory with nowhere to go: a dashed outline holding what doesn't fit. */
 function OverflowChip({ x, y, fill, order, fillIn }: Omit<ChipProps, "hatch">) {
   return (
-    <g transform={`translate(${x} ${y})`} data-last-filled={order?.last || undefined}>
+    <g transform={`translate(${x} ${y})`} data-chip data-last-filled={order?.last || undefined}>
+      {/* Its inside is empty: this catches the pointer there, for the chip's tooltip. */}
+      <rect width={CHIP} height={CHIP} fill="transparent" />
       <rect x={1} y={1} width={CHIP - 2} height={CHIP - 2} rx={5} fill="none" strokeWidth={2} strokeDasharray="7 5" className="stroke-silk" />
       <FillIn order={order} active={fillIn}>
         <rect x={FRAME} y={FRAME} width={WELL} height={WELL * fill.weights} className="fill-weights" />

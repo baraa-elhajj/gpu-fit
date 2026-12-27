@@ -34,6 +34,7 @@
   --animate-chevron: chevron 1.2s linear infinite;
   --animate-sweep: sweep 1.6s ease-in-out infinite;
   --animate-dots: dots 1.6s step-end infinite;
+  --animate-pop: pop 160ms ease-out;
 
   /* A model loads: each chip fills top to bottom, one after another. */
   @keyframes chip-fill {
@@ -58,6 +59,13 @@
     }
     to {
       transform: translateX(var(--sweep-to));
+    }
+  }
+  /* A warning or error dialog opens. */
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
     }
   }
   /* Reading the model: the answer's three dots appear one by one, then start over. */

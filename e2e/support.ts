@@ -38,8 +38,9 @@ export async function standInServer(page: Page) {
       case "/api/gpus":
         return route.fulfill({ json: gpuOptions() });
       case "/api/search": {
-        const q = url.searchParams.get("q")!.toLowerCase();
-        return route.fulfill({ json: results.filter((r) => r.repo.toLowerCase().includes(q)) });
+        // Like Hugging Face: every word of the query is somewhere in the repo's id.
+        const words = url.searchParams.get("q")!.toLowerCase().split(/\s+/).filter(Boolean);
+        return route.fulfill({ json: results.filter((r) => words.every((word) => r.repo.toLowerCase().includes(word))) });
       }
       case "/api/model": {
         const model = models.find((m) => m.repo === url.searchParams.get("repo"));

@@ -63,16 +63,35 @@ export function ModelField({ name, autoFocus, onPick }: { name?: string; autoFoc
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      if (event.key !== "/" || target.closest("input, textarea, select, [contenteditable]")) return;
+      if (event.key !== "/" || target.closest("input, textarea, select, [contenteditable], dialog")) return;
       event.preventDefault();
-      setEditing(true);
-      focusSoon(input);
+      edit("all");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  });
 
   useEffect(() => setActive(0), [search?.q]);
+
+  /**
+   * Turns the name into the field, keeping the name in it so it can be changed a little, and opens
+   * its results. A click puts the cursor at the end; `/`, a new search, selects the name so typing replaces it.
+   */
+  function edit(select: "end" | "all") {
+    // With no model picked the field is already there: keep what's been typed.
+    if (name) {
+      setQuery(name);
+      setOpen(true);
+    }
+    setEditing(true);
+    requestAnimationFrame(() => {
+      const field = input.current;
+      if (!field) return;
+      field.focus();
+      if (select === "all") field.select();
+      else field.setSelectionRange(field.value.length, field.value.length);
+    });
+  }
 
   function pick(result: SearchResult | undefined) {
     if (!result) return;
@@ -113,11 +132,8 @@ export function ModelField({ name, autoFocus, onPick }: { name?: string; autoFoc
       <button
         ref={button}
         type="button"
-        onClick={() => {
-          setEditing(true);
-          focusSoon(input);
-        }}
-        className="rounded-sm font-bold underline decoration-dotted decoration-2 underline-offset-[6px] hover:decoration-solid focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-silk"
+        onClick={() => edit("end")}
+        className="cursor-pointer rounded-sm font-bold underline decoration-dotted decoration-2 underline-offset-[6px] hover:decoration-solid focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-silk"
       >
         {name}
       </button>

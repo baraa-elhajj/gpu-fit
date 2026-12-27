@@ -14,11 +14,11 @@ export function hardwareLabel(hardware: Hardware): string {
 }
 
 /** The answer and the line under it, from the PRD's text table. */
-export function answerText(hardware: Hardware, result: Verdict | "idle" | "reading"): { answer: string; detail: string } {
+export function answerText(hardware: Hardware | undefined, result: Verdict | "idle" | "reading"): { answer: string; detail: string } {
   if (result === "idle") return { answer: "Which model?", detail: "Search Hugging Face by name." };
   // Screen adds the dots after it, appearing one by one.
   if (result === "reading") return { answer: "Reading the model", detail: "" };
-  const apple = hardware.kind === "apple";
+  const apple = hardware?.kind === "apple";
   switch (result.answer) {
     case "yes":
       return {
@@ -38,6 +38,11 @@ export function answerText(hardware: Hardware, result: Verdict | "idle" | "readi
   }
 }
 
+/** The tooltip over a chip: what one chip stands for, and on a hatched chip what hatching means. */
+export function chipTip(unit: number, hatched: boolean): string[] {
+  return [`1 chip = ${formatMemory(unit)} GB`, ...(hatched ? ["Hatched chips stay free."] : [])];
+}
+
 export function contextLabel(tokens: number): string {
   return `Context, ${formatTokens(tokens)} tokens`;
 }
@@ -46,6 +51,9 @@ export function contextLabel(tokens: number): string {
 export const VERDICT_WORDS = { yes: "fits", slow: "slow", no: "won't fit" } as const;
 
 export const NO_GPU = "No NVIDIA card or Apple Silicon chip found. Pick the hardware to check.";
+
+/** The titles of the warning and error dialogs; their messages are the PRD's. */
+export const ALERT_TITLES = { noGpu: "No GPU found", failure: "Can't check this model", busy: "VRAM in use" } as const;
 
 export function noResults(q: string): string {
   return `No GGUF models match "${q}". Try a shorter name.`;

@@ -54,16 +54,83 @@ test("the whole flow works by keyboard", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Can the RTX 4090 24 GB run Qwen3 32B?");
   await expect(page.getByRole("button", { name: "RTX 4090 24 GB" })).toBeFocused();
 
-  // `/` goes back to the model field from anywhere, and Escape returns.
+  // Nothing after the model loaded asked the server for anything. [5]
+  expect(requests.slice(afterLoad)).toEqual([]);
+
+  // `/` goes back to the model field from anywhere, with the name in it and the results open.
+  // Escape closes the results, then returns to the name.
   await page.keyboard.press("/");
   await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Qwen3 32B");
+  await expect(page.getByRole("option", { name: /Qwen3-32B-GGUF/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(modelButton).toBeFocused();
 
-  // Nothing after the model loaded asked the server for anything. [5]
-  expect(requests.slice(afterLoad)).toEqual([]);
   // With reduced motion nothing moved.
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});
+
+test("errors and warnings open a dialog in the middle of the window, and close by keyboard", async ({ page }) => {
+  await standInServer(page);
+  let offline = true;
+  await page.route("**/api/model*", (route) => (offline ? route.fulfill({ status: 503, json: { error: "offline" } }) : route.fallback()));
+  await page.goto("/?repo=unsloth/Qwen3-32B-GGUF");
+  const dialog = page.getByRole("alertdialog", { name: "Can't check this model" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAccessibleDescription("Can't reach Hugging Face. Check your connection.");
+  const box = (await dialog.boundingBox())!;
+  const window = page.viewportSize()!;
+  expect(Math.abs(box.x + box.width / 2 - window.width / 2)).toBeLessThan(2);
+  expect(Math.abs(box.y + box.height / 2 - window.height / 2)).toBeLessThan(2);
+  await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();
+  // Escape closes it, and the page shows the idle answer.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(answer(page)).toHaveText("Which model?Search Hugging Face by name.");
+  // Back online, picking the model again checks it.
+  offline = false;
+  await page.getByRole("button", { name: "Qwen3 32B" }).click();
+  await page.getByRole("option", { name: /Qwen3-32B-GGUF/ }).click();
+  await expect(answer(page)).toContainText("It runs, but slowly.");
+});
+
+test("hovering a chip says what one chip holds, and on a hatched chip what hatching means", async ({ page }) => {
+  await standInServer(page);
+  await page.goto("/?repo=unsloth/Qwen3-32B-GGUF");
+  await expect(answer(page)).toContainText("It runs, but slowly.");
+  await expect(page.getByText("Hatched chips stay free.")).toHaveCount(0);
+  const tip = page.getByRole("tooltip");
+
+  const chip = page.locator("[data-chip]:not([data-hatched])").first();
+  await chip.hover();
+  await expect(tip).toHaveText("1 chip = 1 GB");
+  // Above the chip, centered on it.
+  const [chipBox, tipBox] = [(await chip.boundingBox())!, (await tip.boundingBox())!];
+  expect(tipBox.y + tipBox.height).toBeLessThanOrEqual(chipBox.y);
+  expect(Math.abs(tipBox.x + tipBox.width / 2 - (chipBox.x + chipBox.width / 2))).toBeLessThan(2);
+
+  // The right-most hatched chip: the end of RAM, near the window's right edge.
+  const hatched = page.locator("[data-hatched]");
+  const lefts = await hatched.evaluateAll((chips) => chips.map((c) => c.getBoundingClientRect().left));
+  await hatched.nth(lefts.indexOf(Math.max(...lefts))).hover();
+  await expect(tip).toHaveText("1 chip = 1 GBHatched chips stay free.");
+  // It stays inside the window.
+  const right = (await tip.boundingBox())!;
+  expect(right.x + right.width).toBeLessThanOrEqual(page.viewportSize()!.width - 8);
+
+  await page.mouse.move(5, 5);
+  await expect(tip).toBeHidden();
+});
+
+test("buttons show the pointer cursor", async ({ page }) => {
+  await standInServer(page);
+  await page.goto("/?repo=unsloth/Qwen3-32B-GGUF");
+  await expect(answer(page)).toContainText("It runs, but slowly.");
+  for (const name of ["All 26 versions", "Qwen3 32B", "RTX 4060 Ti 16 GB"]) {
+    await expect(page.getByRole("button", { name })).toHaveCSS("cursor", "pointer");
+  }
 });
 
 test.describe("motion", () => {

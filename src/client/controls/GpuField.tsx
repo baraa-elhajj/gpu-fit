@@ -70,7 +70,7 @@ export function GpuField({ hardware, ...picker }: PickerProps & { hardware: Hard
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="rounded-sm font-bold underline decoration-dotted decoration-2 underline-offset-[6px] hover:decoration-solid focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-silk"
+        className="cursor-pointer rounded-sm font-bold underline decoration-dotted decoration-2 underline-offset-[6px] hover:decoration-solid focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-silk"
       >
         {hardwareLabel(hardware)}
       </button>

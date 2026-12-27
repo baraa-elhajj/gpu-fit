@@ -27,6 +27,8 @@ let requests: string[];
 let hardware: HardwareInfo;
 let modelAnswer: (repo: string) => Response;
 
+const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
@@ -46,7 +48,8 @@ beforeEach(() => {
         case "/api/gpus":
           return json(gpuOptions());
         case "/api/search":
-          return json(results.filter((r) => r.repo.toLowerCase().includes(url.searchParams.get("q")!.toLowerCase())));
+          // Like Hugging Face: every word of the query is somewhere in the repo's id.
+          return json(results.filter((r) => words(url.searchParams.get("q")!).every((word) => r.repo.toLowerCase().includes(word))));
         case "/api/model":
           return modelAnswer(url.searchParams.get("repo")!);
       }
@@ -67,6 +70,8 @@ function start(search = "") {
 }
 
 const answer = () => screen.getByRole("heading", { level: 1 }).nextElementSibling as HTMLElement;
+/** The warning or error dialog, once it's open. */
+const alertDialog = () => screen.findByRole("alertdialog");
 
 async function pickQwen() {
   const user = userEvent.setup();
@@ -155,6 +160,25 @@ describe("model search", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Qwen3 32B" })));
   });
 
+  test("clicking the model's name keeps it in the field, cursor at the end, and opens the results", async () => {
+    const user = await pickQwen();
+    await user.click(screen.getByRole("button", { name: "Qwen3 32B" }));
+    const field = screen.getByRole("combobox", { name: "Model name on Hugging Face" }) as HTMLInputElement;
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(field.value).toBe("Qwen3 32B");
+    expect([field.selectionStart, field.selectionEnd]).toEqual([9, 9]);
+    await screen.findByRole("option", { name: /Qwen3-32B-GGUF/ });
+    expect(field.getAttribute("aria-expanded")).toBe("true");
+    // Escape goes back to the name; / opens it again with the name selected, so typing replaces it.
+    await user.keyboard("{Escape}{Escape}");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Qwen3 32B" })));
+    act(() => (document.activeElement as HTMLElement).blur());
+    await user.keyboard("/");
+    const again = screen.getByRole("combobox", { name: "Model name on Hugging Face" }) as HTMLInputElement;
+    await waitFor(() => expect(document.activeElement).toBe(again));
+    expect([again.value, again.selectionStart, again.selectionEnd]).toEqual(["Qwen3 32B", 0, 9]);
+  });
+
   test("no results says so", async () => {
     const user = userEvent.setup();
     start();
@@ -168,19 +192,30 @@ describe("model search", () => {
     [422, { error: "unsupported" }, "llama.cpp can't run this type of model yet.", false],
     [429, { error: "rate_limited", retryAfter: 55 }, "Hugging Face is limiting requests. Try again in 55 seconds.", false],
     [503, { error: "offline" }, "Can't reach Hugging Face. Check your connection.", true],
-  ])("%i %o: the PRD's message on the blue board", async (status, body, message, retry) => {
+  ])("%i %o: the PRD's message in an error dialog, over the blue board", async (status, body, message, retry) => {
     modelAnswer = () => json(body, status);
     start("?repo=unsloth/Qwen3-32B-GGUF");
-    await waitFor(() => expect(answer().textContent).toBe(`Which model?${message}${retry ? " Try again" : ""}`));
+    const dialog = await alertDialog();
+    expect(dialog.getAttribute("aria-labelledby") && document.getElementById(dialog.getAttribute("aria-labelledby")!)?.textContent).toBe("Can't check this model");
+    expect(document.getElementById(dialog.getAttribute("aria-describedby")!)?.textContent).toBe(message);
+    const buttons = within(dialog).getAllByRole("button").map((b) => b.textContent);
+    expect(buttons).toEqual(retry ? ["Close", "Try again"] : ["OK"]);
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: retry ? "Try again" : "OK" }));
+    expect(answer().textContent).toBe("Which model?Search Hugging Face by name.");
     expect(document.querySelector("[style*='--color-mask']")?.getAttribute("style")).toContain("#1B3F8B");
+    // Closed, it stays closed.
+    fireEvent.click(within(dialog).getByRole("button", { name: retry ? "Close" : "OK" }));
+    await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   test("offline offers Try again, which keeps the chosen file and context", async () => {
     modelAnswer = () => json({ error: "offline" }, 503);
     start("?repo=unsloth/Qwen3-32B-GGUF&file=Q8_0&ctx=32K");
-    await waitFor(() => expect(answer().textContent).toContain("Can't reach Hugging Face. Check your connection."));
+    const dialog = await alertDialog();
+    expect(dialog.textContent).toContain("Can't reach Hugging Face. Check your connection.");
     modelAnswer = (repo) => json(models[repo]);
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
     // Q8_0 at 32K needs 40.8 GB: past the 15 GB of VRAM it can use, within the 43 GB with RAM.
     await waitFor(() => expect(answer().textContent).toBe("It runs, but slowly.25.8 GB spills into system RAM."));
     expect(location.search).toBe("?repo=unsloth/Qwen3-32B-GGUF&file=Q8_0&ctx=32K");
@@ -192,7 +227,14 @@ describe("hardware", () => {
     hardware = { ...desktop, detected: { ...desktop.detected!, vramUsed: 12 * GiB } as HardwareInfo["detected"] };
     start("?repo=bartowski/Meta-Llama-3.1-8B-Instruct-GGUF");
     await waitFor(() => expect(answer().textContent).toContain("Yes, it fits."));
-    expect(answer().textContent).toContain("Other apps are using 12.0 GB of VRAM. Close them first.");
+    const dialog = await alertDialog();
+    expect(dialog.textContent).toBe("VRAM in useOther apps are using 12.0 GB of VRAM. Close them first.OK");
+    expect(answer().textContent).not.toContain("Other apps");
+    // Once per model: a new file or context that's still too much doesn't bring it back.
+    fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    fireEvent.change(screen.getByRole("slider", { name: "Context length" }), { target: { value: "2" } });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   test("hardware is read again when the window regains focus", async () => {
@@ -208,7 +250,10 @@ describe("hardware", () => {
     hardware = { detected: null, others: [], ram: 32 * GiB };
     start();
     await screen.findByRole("dialog", { name: "Pick the hardware" });
-    expect(answer().textContent).toContain("No NVIDIA card or Apple Silicon chip found. Pick the hardware to check.");
+    const dialog = await alertDialog();
+    expect(dialog.textContent).toBe("No GPU foundNo NVIDIA card or Apple Silicon chip found. Pick the hardware to check.OK");
+    // OK puts focus back in the picker's search.
+    fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
     const search = screen.getByRole("combobox", { name: "Search NVIDIA cards and Apple chips" });
     await waitFor(() => expect(document.activeElement).toBe(search));
     const user = userEvent.setup();
