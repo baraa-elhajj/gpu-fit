@@ -9,11 +9,16 @@ export default defineConfig({
   build: {
     outDir: "../../dist/client",
     emptyOutDir: true,
+    rolldownOptions: {
+      // @huggingface/tasks doesn't declare itself free of side effects, so without this the
+      // client would carry all of it (snippets, task lists) for the two GGUF helpers it uses.
+      treeshake: { moduleSideEffects: (id) => !id.includes("/node_modules/@huggingface/tasks/") },
+    },
   },
   server: {
     host: "127.0.0.1",
     proxy: {
-      "/api": `http://127.0.0.1:${DEFAULT_PORT}`,
+      "/api/": `http://127.0.0.1:${DEFAULT_PORT}`,
     },
   },
 });

@@ -1,48 +1,62 @@
-import { estimateAppleGpuLimit } from "../../shared/hardware.js";
-import type { Hardware } from "../../shared/types.js";
+import { gpuOptions } from "../../shared/gpus.js";
+import type { Hardware, HardwareInfo, Model } from "../../shared/types.js";
 import { GiB } from "../../shared/units.js";
-import type { CheckedModel, ScreenProps } from "../Screen.js";
+import { RequestFailure } from "../api.js";
+import type { HardwareChoice, State } from "../state.js";
+import llama70BModel from "./models/bartowski--Llama-3.3-70B-Instruct-GGUF.json";
+import llama8BModel from "./models/bartowski--Meta-Llama-3.1-8B-Instruct-GGUF.json";
+import qwenModel from "./models/unsloth--Qwen3-32B-GGUF.json";
 
-// Fixed data for every board state, from the PRD's acceptance table: real Hugging Face sizes
-// and llama.cpp's context estimates. Only used by the dev preview and screenshots.
+// Fixed data for every screen state. The models are `/api/model` answers saved from the
+// acceptance table's repos, so sizes and context memory are real. Dev preview and screenshots only.
 
-const rtx4060Ti: Hardware = {
-  kind: "nvidia",
-  name: "RTX 4060 Ti",
-  source: "detected",
-  vram: 16 * GiB,
-  vramUsed: 0.6 * GiB,
-  ram: 32 * GiB,
-};
-const rtx3050Laptop: Hardware = {
-  kind: "nvidia",
-  name: "RTX 3050 Laptop GPU",
-  source: "detected",
-  vram: 4 * GiB,
-  vramUsed: 0.01 * GiB,
-  ram: 13953617920,
-};
-const myM4Pro: Hardware = { kind: "apple", name: "M4 Pro", source: "detected", ram: 24 * GiB, gpuLimit: 16 * GiB };
-const pickedM4Pro: Hardware = { kind: "apple", name: "M4 Pro", source: "picked", ram: 24 * GiB, gpuLimit: estimateAppleGpuLimit(24 * GiB) };
-const pickedM3Max: Hardware = { kind: "apple", name: "M3 Max", source: "picked", ram: 36 * GiB, gpuLimit: estimateAppleGpuLimit(36 * GiB) };
+const llama8B = llama8BModel as Model;
+const qwen = qwenModel as Model;
+const llama70B = llama70BModel as Model;
 
-const llama8B: CheckedModel = { name: "Meta Llama 3.1 8B Instruct", weights: 4920739232, context: 1386762240, tokens: 8192 };
-const qwen32BQ4: CheckedModel = { name: "Qwen3 32B", weights: 19762150048, context: 2519486464, tokens: 8192 };
-const qwen32BQ3: CheckedModel = { name: "Qwen3 32B", weights: 15971778208, context: 2519486464, tokens: 8192 };
-const llama70B: CheckedModel = { name: "Llama 3.3 70B Instruct", weights: 49949822112, context: 3039318016, tokens: 8192 };
+const rtx4060Ti: Hardware = { kind: "nvidia", name: "RTX 4060 Ti", source: "detected", vram: 16 * GiB, vramUsed: 0.6 * GiB, ram: 32 * GiB };
+const rtx3050Laptop: Hardware = { kind: "nvidia", name: "RTX 3050 Laptop GPU", source: "detected", vram: 4 * GiB, vramUsed: 0.01 * GiB, ram: 13953617920 };
+const m4Pro: Hardware = { kind: "apple", name: "M4 Pro", source: "detected", ram: 24 * GiB, gpuLimit: 16 * GiB };
 
-export const fixtures = {
-  idle: { hardware: rtx4060Ti },
-  reading: { hardware: rtx4060Ti, reading: "Qwen3 32B" },
-  "nvidia-yes": { hardware: rtx4060Ti, model: llama8B },
-  "nvidia-slow": { hardware: rtx4060Ti, model: qwen32BQ4 },
-  "nvidia-no": { hardware: rtx4060Ti, model: llama70B },
-  "nvidia-small-slow": { hardware: rtx3050Laptop, model: llama8B },
-  "apple-idle": { hardware: myM4Pro },
-  "apple-yes": { hardware: myM4Pro, model: llama8B },
-  "apple-slow": { hardware: pickedM4Pro, model: qwen32BQ3 },
-  "apple-no": { hardware: pickedM4Pro, model: qwen32BQ4 },
-  "apple-step": { hardware: pickedM3Max, model: qwen32BQ4 },
-} satisfies Record<string, ScreenProps>;
+const desktop: HardwareInfo = { detected: rtx4060Ti, others: [], ram: 32 * GiB };
+const laptop: HardwareInfo = { detected: rtx3050Laptop, others: [], ram: rtx3050Laptop.ram };
+const mac: HardwareInfo = { detected: m4Pro, others: [], ram: m4Pro.ram };
 
-export type FixtureName = keyof typeof fixtures;
+const base: State = { info: desktop, gpus: gpuOptions(), choice: { kind: "this", index: 0 }, model: { status: "none" } };
+
+function picked(name: string, gb: number): HardwareChoice {
+  return { kind: "picked", name, memory: gb * GiB };
+}
+
+function ready(model: Model, file = "Q4_K_M", context = 8192): Partial<State> {
+  return { model: { status: "ready", model }, file, context };
+}
+
+function failed(repo: string, code: RequestFailure["code"]): Partial<State> {
+  return { model: { status: "failed", repo, failure: new RequestFailure(code) } };
+}
+
+const states = {
+  idle: {},
+  reading: { model: { status: "reading", repo: qwen.repo } },
+  "nvidia-yes": ready(llama8B),
+  "nvidia-slow": ready(qwen),
+  "nvidia-no": ready(llama70B, "Q5_K_M"),
+  "nvidia-busy": { info: { ...desktop, detected: { ...rtx4060Ti, vramUsed: 12 * GiB } }, ...ready(llama8B) },
+  "nvidia-small-slow": { info: laptop, ...ready(llama8B) },
+  "picked-4090-slow": { choice: picked("RTX 4090", 24), ram: 64 * GiB, ...ready(qwen, "Q4_K_M", 32768) },
+  "apple-idle": { info: mac },
+  "apple-yes": { info: mac, ...ready(llama8B) },
+  "apple-slow": { choice: picked("M4 Pro", 24), ...ready(qwen, "Q3_K_M") },
+  "apple-no": { choice: picked("M4 Pro", 24), ...ready(qwen) },
+  "apple-step": { choice: picked("M3 Max", 36), ...ready(qwen) },
+  "no-gpu": { info: { detected: null, others: [], ram: 32 * GiB } },
+  gated: failed("google/gemma-3-27b-it-qat-q4_0-gguf", "gated"),
+  offline: failed(qwen.repo, "offline"),
+} satisfies Record<string, Partial<State>>;
+
+export type FixtureName = keyof typeof states;
+
+export const fixtures = Object.fromEntries(
+  Object.entries(states).map(([name, state]) => [name, { ...base, ...state }]),
+) as Record<FixtureName, State>;

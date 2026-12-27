@@ -1,0 +1,156 @@
+{
+  "repo": "bartowski/Meta-Llama-3.1-8B-Instruct-GGUF",
+  "name": "Meta Llama 3.1 8B Instruct",
+  "files": [
+    {
+      "label": "F32",
+      "path": "Meta-Llama-3.1-8B-Instruct-f32.gguf",
+      "bytes": 32128885888
+    },
+    {
+      "label": "Q8_0",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q8_0.gguf",
+      "bytes": 8540775840
+    },
+    {
+      "label": "Q6_K_L",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q6_K_L.gguf",
+      "bytes": 6850471328
+    },
+    {
+      "label": "Q6_K",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q6_K.gguf",
+      "bytes": 6596011424
+    },
+    {
+      "label": "Q5_K_L",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q5_K_L.gguf",
+      "bytes": 6057223584
+    },
+    {
+      "label": "Q5_K_M",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q5_K_M.gguf",
+      "bytes": 5732992416
+    },
+    {
+      "label": "Q5_K_S",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q5_K_S.gguf",
+      "bytes": 5599298976
+    },
+    {
+      "label": "Q4_K_L",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q4_K_L.gguf",
+      "bytes": 5310637472
+    },
+    {
+      "label": "Q4_K_M",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+      "bytes": 4920739232
+    },
+    {
+      "label": "Q3_K_XL",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q3_K_XL.gguf",
+      "bytes": 4781630880
+    },
+    {
+      "label": "Q4_K_S",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q4_K_S.gguf",
+      "bytes": 4692673952
+    },
+    {
+      "label": "IQ4_NL",
+      "path": "Meta-Llama-3.1-8B-Instruct-IQ4_NL.gguf",
+      "bytes": 4677993888
+    },
+    {
+      "label": "Q4_0_4_4",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q4_0_4_4.gguf",
+      "bytes": 4661216672
+    },
+    {
+      "label": "Q4_0_4_8",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q4_0_4_8.gguf",
+      "bytes": 4661216672
+    },
+    {
+      "label": "Q4_0_8_8",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q4_0_8_8.gguf",
+      "bytes": 4661216672
+    },
+    {
+      "label": "IQ4_XS",
+      "path": "Meta-Llama-3.1-8B-Instruct-IQ4_XS.gguf",
+      "bytes": 4447667616
+    },
+    {
+      "label": "Q3_K_L",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q3_K_L.gguf",
+      "bytes": 4321961376
+    },
+    {
+      "label": "Q3_K_M",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q3_K_M.gguf",
+      "bytes": 4018922912
+    },
+    {
+      "label": "IQ3_M",
+      "path": "Meta-Llama-3.1-8B-Instruct-IQ3_M.gguf",
+      "bytes": 3784828320
+    },
+    {
+      "label": "Q2_K_L",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q2_K_L.gguf",
+      "bytes": 3692160416
+    },
+    {
+      "label": "Q3_K_S",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q3_K_S.gguf",
+      "bytes": 3664504224
+    },
+    {
+      "label": "IQ3_XS",
+      "path": "Meta-Llama-3.1-8B-Instruct-IQ3_XS.gguf",
+      "bytes": 3518752160
+    },
+    {
+      "label": "Q2_K",
+      "path": "Meta-Llama-3.1-8B-Instruct-Q2_K.gguf",
+      "bytes": 3179136416
+    },
+    {
+      "label": "IQ2_M",
+      "path": "Meta-Llama-3.1-8B-Instruct-IQ2_M.gguf",
+      "bytes": 2948285856
+    }
+  ],
+  "context": [
+    {
+      "tokens": 2048,
+      "bytes": 575164416
+    },
+    {
+      "tokens": 4096,
+      "bytes": 845697024
+    },
+    {
+      "tokens": 8192,
+      "bytes": 1386762240
+    },
+    {
+      "tokens": 16384,
+      "bytes": 2477281280
+    },
+    {
+      "tokens": 32768,
+      "bytes": 4641542144
+    },
+    {
+      "tokens": 65536,
+      "bytes": 8961675264
+    },
+    {
+      "tokens": 131072,
+      "bytes": 17618718720
+    }
+  ]
+}

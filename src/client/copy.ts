@@ -40,3 +40,42 @@ export function answerText(hardware: Hardware, result: Verdict | "idle" | "readi
 export function contextLabel(tokens: number): string {
   return `Context, ${formatTokens(tokens)} tokens`;
 }
+
+/** How each verdict reads in a mark's label: "Q4_K_M, 18.4 GB, slow". */
+export const VERDICT_WORDS = { yes: "fits", slow: "slow", no: "won't fit" } as const;
+
+export const NO_GPU = "No NVIDIA card or Apple Silicon chip found. Pick the hardware to check.";
+
+export function noResults(q: string): string {
+  return `No GGUF models match "${q}". Try a shorter name.`;
+}
+
+/** The PRD's message for a model that couldn't be read. */
+export function failureMessage(code: string, retryAfter?: number): string {
+  switch (code) {
+    case "no_gguf":
+      return "This repo has no GGUF files to check. Pick another one.";
+    case "gated":
+      return "This repo needs a Hugging Face login. Pick another upload of the same model, or set HF_TOKEN and restart.";
+    case "unsupported":
+      return "llama.cpp can't run this type of model yet.";
+    case "rate_limited":
+      return `Hugging Face is limiting requests. Try again in ${retryAfter ?? 60} seconds.`;
+    case "offline":
+      return "Can't reach Hugging Face. Check your connection.";
+    default:
+      return "Something went wrong reading this repo. Try again.";
+  }
+}
+
+/** Yes on the detected card, but other apps hold VRAM the model needs. */
+export function vramBusy(used: number): string {
+  return `Other apps are using ${formatGB(used)} GB of VRAM. Close them first.`;
+}
+
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+
+/** 9663173 becomes "9.7M". */
+export function formatDownloads(downloads: number): string {
+  return compact.format(downloads);
+}

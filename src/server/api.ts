@@ -1,12 +1,11 @@
 import type { FastifyPluginAsync } from "fastify";
-import type { ApiError, GpuOption, SearchResult } from "../shared/types.js";
+import type { ApiError, GpuOption, HardwareInfo, SearchResult } from "../shared/types.js";
 import type { ModelStore } from "./cache.js";
 import { ApiFailure } from "./errors.js";
-import type { DetectedHardware } from "./hardware.js";
 import { REPO } from "./hf.js";
 
 export type ApiDeps = {
-  detectHardware: () => Promise<DetectedHardware>;
+  detectHardware: () => Promise<HardwareInfo>;
   gpuOptions: () => GpuOption[];
   search: (q: string) => Promise<SearchResult[]>;
   models: ModelStore;

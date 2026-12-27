@@ -36,7 +36,9 @@ export async function searchModels(q: string): Promise<SearchResult[]> {
     url.searchParams.append(key!, value!);
   }
   const models = (await (await hfFetch(url.href)).json()) as { id: string; downloads?: number; gated?: false | string }[];
-  return models.map((model) => ({ repo: model.id, downloads: model.downloads ?? 0, gated: Boolean(model.gated) }));
+  // With HF_TOKEN set, the app doesn't say "Login needed": the token may have access.
+  const loggedIn = hfToken() !== undefined;
+  return models.map((model) => ({ repo: model.id, downloads: model.downloads ?? 0, gated: Boolean(model.gated) && !loggedIn }));
 }
 
 /** Every file in the repo, following Hugging Face's pagination. */

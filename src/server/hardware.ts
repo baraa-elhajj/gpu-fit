@@ -3,15 +3,13 @@ import { totalmem } from "node:os";
 import { promisify } from "node:util";
 import type { Llama } from "node-llama-cpp";
 import { displayName } from "../shared/hardware.js";
-import type { AppleHardware, Hardware, NvidiaHardware } from "../shared/types.js";
+import type { AppleHardware, HardwareInfo, NvidiaHardware } from "../shared/types.js";
 import { isAppleSilicon, sharedLlama } from "./llama.js";
 
 const MiB = 1024 ** 2;
 
-export type DetectedHardware = { detected: Hardware | null; others: Hardware[]; ram: number };
-
 /** This computer's GPU and RAM. With several NVIDIA cards, the one with the most memory. */
-export async function detectHardware(): Promise<DetectedHardware> {
+export async function detectHardware(): Promise<HardwareInfo> {
   const ram = totalmem();
   if (isAppleSilicon) {
     const detected = await sharedLlama()

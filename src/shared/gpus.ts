@@ -1,7 +1,7 @@
 import { SKUS } from "@huggingface/tasks";
-import { displayName } from "../shared/hardware.js";
-import type { GpuOption } from "../shared/types.js";
-import { GiB } from "../shared/units.js";
+import { displayName } from "./hardware.js";
+import type { GpuOption } from "./types.js";
+import { GiB } from "./units.js";
 
 type Spec = { memory?: number[]; aliases?: string[] };
 

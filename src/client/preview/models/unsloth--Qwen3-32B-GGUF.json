@@ -1,0 +1,162 @@
+{
+  "repo": "unsloth/Qwen3-32B-GGUF",
+  "name": "Qwen3 32B",
+  "files": [
+    {
+      "label": "BF16",
+      "path": "BF16/Qwen3-32B-BF16-00001-of-00002.gguf",
+      "bytes": 65531575936
+    },
+    {
+      "label": "UD-Q8_K_XL",
+      "path": "Qwen3-32B-UD-Q8_K_XL.gguf",
+      "bytes": 39481015968
+    },
+    {
+      "label": "Q8_0",
+      "path": "Qwen3-32B-Q8_0.gguf",
+      "bytes": 34817719968
+    },
+    {
+      "label": "UD-Q6_K_XL",
+      "path": "Qwen3-32B-UD-Q6_K_XL.gguf",
+      "bytes": 28961586848
+    },
+    {
+      "label": "Q6_K",
+      "path": "Qwen3-32B-Q6_K.gguf",
+      "bytes": 26883307168
+    },
+    {
+      "label": "UD-Q5_K_XL",
+      "path": "Qwen3-32B-UD-Q5_K_XL.gguf",
+      "bytes": 23233551008
+    },
+    {
+      "label": "Q5_K_M",
+      "path": "Qwen3-32B-Q5_K_M.gguf",
+      "bytes": 23214832288
+    },
+    {
+      "label": "Q5_K_S",
+      "path": "Qwen3-32B-Q5_K_S.gguf",
+      "bytes": 22635494048
+    },
+    {
+      "label": "Q4_1",
+      "path": "Qwen3-32B-Q4_1.gguf",
+      "bytes": 20636523168
+    },
+    {
+      "label": "UD-Q4_K_XL",
+      "path": "Qwen3-32B-UD-Q4_K_XL.gguf",
+      "bytes": 20021713568
+    },
+    {
+      "label": "Q4_K_M",
+      "path": "Qwen3-32B-Q4_K_M.gguf",
+      "bytes": 19762150048
+    },
+    {
+      "label": "Q4_K_S",
+      "path": "Qwen3-32B-Q4_K_S.gguf",
+      "bytes": 18771245728
+    },
+    {
+      "label": "Q4_0",
+      "path": "Qwen3-32B-Q4_0.gguf",
+      "bytes": 18703088288
+    },
+    {
+      "label": "IQ4_NL",
+      "path": "Qwen3-32B-IQ4_NL.gguf",
+      "bytes": 18679495328
+    },
+    {
+      "label": "IQ4_XS",
+      "path": "Qwen3-32B-IQ4_XS.gguf",
+      "bytes": 17714805408
+    },
+    {
+      "label": "UD-Q3_K_XL",
+      "path": "Qwen3-32B-UD-Q3_K_XL.gguf",
+      "bytes": 16403102368
+    },
+    {
+      "label": "Q3_K_M",
+      "path": "Qwen3-32B-Q3_K_M.gguf",
+      "bytes": 15971778208
+    },
+    {
+      "label": "Q3_K_S",
+      "path": "Qwen3-32B-Q3_K_S.gguf",
+      "bytes": 14389739168
+    },
+    {
+      "label": "UD-IQ3_XXS",
+      "path": "Qwen3-32B-UD-IQ3_XXS.gguf",
+      "bytes": 12967551648
+    },
+    {
+      "label": "UD-Q2_K_XL",
+      "path": "Qwen3-32B-UD-Q2_K_XL.gguf",
+      "bytes": 12797352608
+    },
+    {
+      "label": "Q2_K_L",
+      "path": "Qwen3-32B-Q2_K_L.gguf",
+      "bytes": 12526975648
+    },
+    {
+      "label": "Q2_K",
+      "path": "Qwen3-32B-Q2_K.gguf",
+      "bytes": 12344652448
+    },
+    {
+      "label": "UD-IQ2_M",
+      "path": "Qwen3-32B-UD-IQ2_M.gguf",
+      "bytes": 11553366688
+    },
+    {
+      "label": "UD-IQ2_XXS",
+      "path": "Qwen3-32B-UD-IQ2_XXS.gguf",
+      "bytes": 9277096608
+    },
+    {
+      "label": "UD-IQ1_M",
+      "path": "Qwen3-32B-UD-IQ1_M.gguf",
+      "bytes": 8302084768
+    },
+    {
+      "label": "UD-IQ1_S",
+      "path": "Qwen3-32B-UD-IQ1_S.gguf",
+      "bytes": 7738884768
+    }
+  ],
+  "context": [
+    {
+      "tokens": 2048,
+      "bytes": 902582272
+    },
+    {
+      "tokens": 4096,
+      "bytes": 1441550336
+    },
+    {
+      "tokens": 8192,
+      "bytes": 2519486464
+    },
+    {
+      "tokens": 16384,
+      "bytes": 4675358720
+    },
+    {
+      "tokens": 32768,
+      "bytes": 8997588992
+    },
+    {
+      "tokens": 40960,
+      "bytes": 11153461248
+    }
+  ]
+}

@@ -55,12 +55,3 @@ function relabelCollisions(labels: string[], fallback: (index: number) => string
   for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
   return labels.map((label, i) => (counts.get(label)! > 1 ? fallback(i) : label));
 }
-
-/** "unsloth/Qwen3-32B-GGUF" becomes "Qwen3 32B". */
-export function modelName(repo: string): string {
-  return repo
-    .slice(repo.indexOf("/") + 1)
-    .replace(/-GGUF/gi, "")
-    .replaceAll("-", " ")
-    .trim();
-}

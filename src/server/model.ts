@@ -2,7 +2,8 @@ import { GgufInsights, readGgufFileInfo } from "node-llama-cpp";
 import { contextStops } from "../shared/context.js";
 import type { Model } from "../shared/types.js";
 import { ApiFailure } from "./errors.js";
-import { ggufFiles, modelName, type TreeEntry } from "./files.js";
+import { modelName } from "../shared/model.js";
+import { ggufFiles, type TreeEntry } from "./files.js";
 import { checkFileAccess, failureFor, fetchTree, fileUrl, hfToken } from "./hf.js";
 import { sharedLlama } from "./llama.js";
 

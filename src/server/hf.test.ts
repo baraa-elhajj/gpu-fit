@@ -40,6 +40,12 @@ describe("search", () => {
     expect(results.find((r) => r.repo === "google/gemma-3-1b-it-qat-q4_0-gguf")?.gated).toBe(true);
     expect(results.find((r) => r.repo === "google/gemma-4-31B-it-qat-q4_0-gguf")?.gated).toBe(false);
   });
+
+  test("with HF_TOKEN set, nothing says Login needed", async () => {
+    vi.stubEnv("HF_TOKEN", "hf_secret");
+    answer(() => json(savedSearch("gemma-3-google")));
+    expect((await searchModels("gemma-3")).some((r) => r.gated)).toBe(false);
+  });
 });
 
 describe("file list", () => {

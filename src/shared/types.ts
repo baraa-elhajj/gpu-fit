@@ -22,6 +22,9 @@ export type AppleHardware = HardwareBase & {
 
 export type Hardware = NvidiaHardware | AppleHardware;
 
+/** `/api/hardware`: this computer's GPU (the NVIDIA card with the most memory), its other cards, and its RAM. */
+export type HardwareInfo = { detected: Hardware | null; others: Hardware[]; ram: number };
+
 export type ModelFile = {
   /** Quantization label such as "Q4_K_M", unique within the model. */
   label: string;
@@ -51,7 +54,7 @@ export type ApiError = {
 export type SearchResult = {
   repo: string;
   downloads: number;
-  /** Downloading needs a Hugging Face login and accepted terms. */
+  /** Downloading needs a Hugging Face login and `HF_TOKEN` isn't set, so the result says "Login needed". */
   gated: boolean;
 };
 

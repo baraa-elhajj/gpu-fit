@@ -4,7 +4,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import fastifyStatic from "@fastify/static";
 import { api, type ApiDeps } from "./api.js";
 import { createModelStore } from "./cache.js";
-import { gpuOptions } from "./gpus.js";
+import { gpuOptions } from "../shared/gpus.js";
 import { detectHardware } from "./hardware.js";
 import { searchModels } from "./hf.js";
 
