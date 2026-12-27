@@ -7,8 +7,11 @@ import { loadModel } from "./model.js";
 
 const MAX_AGE = 24 * 60 * 60 * 1000;
 
-/** Bump when `Model` changes shape, so old entries are read again. */
-const FORMAT = 1;
+/**
+ * Bump when `Model` changes shape, or what goes into it, so old entries are read again. 2: helper
+ * files (vocabularies, LoRA adapters, MTP heads, draft models) are no longer versions or the context's source.
+ */
+const FORMAT = 2;
 
 type Entry = { format: number; savedAt: number; model: Model };
 

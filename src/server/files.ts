@@ -6,17 +6,25 @@ export type TreeEntry = { type: string; path: string; size: number };
 
 const SPLIT = /-(\d{5})-of-\d{5}\.gguf$/i;
 const SKIPPED = /mmproj|imatrix/i;
+/**
+ * Files that ride along with a model but aren't one, by a word in their path: a vocabulary, a LoRA
+ * adapter, an MTP head, or a draft model for speculative decoding. A word, so whole folders such as
+ * `MTP/` count, and "Flora" doesn't.
+ */
+const HELPER = /(?:^|[/._-])(?:vocab|lora|adapter|mtp|dflash|dspark|draft)(?=[/._-]|$)/i;
 /** The PRD's fallback for names `parseGGUFQuantLabel` misses, such as Q4_K_L. */
 const QUANT = /(?:UD-)?I?Q\d[A-Z0-9_]*|BF16|F(?:16|32)|MXFP4/gi;
 
 /**
- * The repo's GGUF files, split files merged with their sizes added up, largest first.
- * Drops vision projectors (`mmproj`) and importance matrices (`imatrix`).
+ * The repo's GGUF files, split files merged with their sizes added up, largest first. Drops vision
+ * projectors (`mmproj`), importance matrices (`imatrix`) and helper files (see `HELPER`), unless every
+ * file is a helper's: then the repo is one, such as a draft model's, and they all stay.
  */
 export function ggufFiles(tree: TreeEntry[]): ModelFile[] {
+  const gguf = tree.filter((entry) => entry.type === "file" && /\.gguf$/i.test(entry.path) && !SKIPPED.test(entry.path));
+  const models = gguf.filter((entry) => !HELPER.test(entry.path));
   const groups = new Map<string, { path: string; part: number; bytes: number }>();
-  for (const entry of tree) {
-    if (entry.type !== "file" || !/\.gguf$/i.test(entry.path) || SKIPPED.test(entry.path)) continue;
+  for (const entry of models.length ? models : gguf) {
     const split = SPLIT.exec(entry.path);
     const stem = split ? entry.path.slice(0, split.index) : entry.path.replace(/\.gguf$/i, "");
     const part = split ? Number(split[1]) : 1;

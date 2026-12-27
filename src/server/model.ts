@@ -1,4 +1,4 @@
-import { GgufInsights, readGgufFileInfo } from "node-llama-cpp";
+import { GgufInsights, readGgufFileInfo, type GgufFileInfo } from "node-llama-cpp";
 import { contextStops } from "../shared/context.js";
 import type { Model } from "../shared/types.js";
 import { ApiFailure } from "./errors.js";
@@ -13,10 +13,29 @@ export type ContextEstimator = Pick<
   "isSupportedByLlamaCpp" | "trainContextSize" | "totalLayers" | "estimateContextResourceRequirementsV2"
 >;
 
+/** What a header says about its file beyond the context estimate: enough to tell a whole model from a helper. */
+export type HeaderFacts = {
+  /** `general.type`: "model", or "adapter" for a LoRA. */
+  type?: string;
+  architecture?: string;
+  /** Tensors in all of the file's parts. */
+  tensors: number;
+  /** The model's layers: `<architecture>.block_count`. */
+  blocks?: number;
+};
+
+export type Header = { insights: ContextEstimator; facts: HeaderFacts };
+
 export type ModelSources = {
   fetchTree(repo: string): Promise<TreeEntry[]>;
-  readHeader(repo: string, path: string): Promise<ContextEstimator>;
+  readHeader(repo: string, path: string): Promise<Header>;
 };
+
+/** Draft models for speculative decoding: they only run beside the model they speed up. */
+const DRAFT_ARCHITECTURES = new Set(["dflash"]);
+
+/** At most this many headers are read, smallest file first, looking for a whole model's. */
+const MAX_HEADERS = 3;
 
 /** Used when a header doesn't say how long a context the model was trained on. */
 const FALLBACK_TRAIN_CONTEXT = 8192;
@@ -34,20 +53,84 @@ const liveSources: ModelSources = {
     const url = fileUrl(repo, path);
     await checkFileAccess(url);
     const token = hfToken();
+    const options: ReadOptions = {
+      tokens: token ? { huggingFace: token } : undefined,
+      logWarnings: false,
+      fetchRetryOptions: HEADER_RETRIES,
+      signal: AbortSignal.timeout(HEADER_TIMEOUT),
+    };
     let info;
     try {
-      info = await readGgufFileInfo(url, {
-        tokens: token ? { huggingFace: token } : undefined,
-        logWarnings: false,
-        fetchRetryOptions: HEADER_RETRIES,
-        signal: AbortSignal.timeout(HEADER_TIMEOUT),
-      });
+      info = await readGgufFileInfo(url, options);
     } catch (error) {
-      throw headerFailure(error);
+      if (!(error instanceof Error && PAST_THE_END.test(error.message))) throw headerFailure(error);
+      try {
+        info = await readMetadataFirstSplit(url, options);
+      } catch (retryError) {
+        throw headerFailure(retryError);
+      }
+      if (!info) throw headerFailure(error);
     }
-    return GgufInsights.from(info, await sharedLlama());
+    return { insights: await GgufInsights.from(info, await sharedLlama()), facts: headerFacts(info) };
   },
 };
+
+type ReadOptions = NonNullable<Parameters<typeof readGgufFileInfo>[1]>;
+
+const SPLIT_URL = /-(\d{5})-of-(\d{5})\.gguf$/i;
+/** How `readGgufFileInfo` fails on a first split part with no tensors: it reads past the part's end. */
+const PAST_THE_END = /exceeds the file size/;
+
+/**
+ * Reads a split file whose first part holds only the metadata, as `gguf-split --no-tensor-first-split`
+ * writes it. `readGgufFileInfo` looks for tensor data past the end of such a part, so this reads the
+ * part's metadata alone, then every other part with its tensor info, and splices them as
+ * `readGgufFileInfo` does. Undefined when the first part has tensors after all: not this case.
+ */
+async function readMetadataFirstSplit(url: string, options: ReadOptions): Promise<GgufFileInfo | undefined> {
+  const split = SPLIT_URL.exec(url);
+  if (!split || split[1] !== "00001") return undefined;
+  const first = await readGgufFileInfo(url, { ...options, spliceSplitFiles: false, readTensorInfo: false });
+  if (Number(first.tensorCount) !== 0) return undefined;
+  const parts = Array.from({ length: Number(split[2]) - 1 }, (_, i) => url.replace(SPLIT_URL, `-${String(i + 2).padStart(5, "0")}-of-${split[2]}.gguf`));
+  const rest = await Promise.all(parts.map((part) => readGgufFileInfo(part, { ...options, spliceSplitFiles: false })));
+  return spliceParts(first, rest);
+}
+
+/** A first part with no tensors and the parts after it, as one file's info, the way `readGgufFileInfo` splices parts. */
+export function spliceParts(first: GgufFileInfo, rest: GgufFileInfo[]): GgufFileInfo {
+  const parts = [first, ...rest];
+  return {
+    ...first,
+    splicedParts: parts.length,
+    totalTensorCount: parts.reduce((sum, part) => sum + Number(part.totalTensorCount), 0),
+    totalMetadataSize: parts.reduce((sum, part) => sum + part.totalMetadataSize, 0),
+    totalTensorInfoSize: parts.reduce((sum, part) => sum + (part.totalTensorInfoSize ?? 0), 0),
+    fullTensorInfo: rest.flatMap((part, i) => (part.fullTensorInfo ?? []).map((tensor) => ({ ...tensor, filePart: i + 2 }))),
+    sourceData: parts.flatMap((part) => part.sourceData),
+  };
+}
+
+export function headerFacts(info: GgufFileInfo): HeaderFacts {
+  const general = info.metadata.general as { type?: string; architecture?: string };
+  return {
+    type: general.type,
+    architecture: general.architecture,
+    tensors: Number(info.totalTensorCount),
+    blocks: info.architectureMetadata.block_count,
+  };
+}
+
+/**
+ * Whether a header is a whole model's, and not a helper's that `ggufFiles` didn't catch by name: a LoRA
+ * adapter, a vocabulary with no weights, a draft model, or an MTP head (the tensors of one extra
+ * prediction layer, fewer than the model's layers; a whole model has several per layer).
+ */
+export function isWholeModel(facts: HeaderFacts): boolean {
+  if (facts.type === "adapter" || facts.tensors === 0) return false;
+  if (facts.architecture !== undefined && DRAFT_ARCHITECTURES.has(facts.architecture)) return false;
+  return facts.blocks === undefined || facts.tensors >= facts.blocks;
+}
 
 /**
  * Maps a failed header read to the PRD's error codes. `readGgufFileInfo` reports a refused
@@ -65,17 +148,22 @@ export function headerFailure(error: unknown): unknown {
 
 /**
  * Reads the repo's file list and one header, from the smallest file. That's a few MB, not the model.
- * Context memory doesn't depend on quantization, so one header covers every file.
+ * Context memory doesn't depend on quantization, so one header covers every file. A header that
+ * isn't a whole model's (`isWholeModel`) says nothing about the model's context, and its file isn't a
+ * version either: it's dropped, and the next smallest file's header is read, up to `MAX_HEADERS`.
  */
 export async function loadModel(repo: string, sources: ModelSources = liveSources): Promise<Model> {
-  const files = ggufFiles(await sources.fetchTree(repo));
-  const smallest = files.at(-1);
-  if (!smallest) throw new ApiFailure("no_gguf");
-
-  const insights = await sources.readHeader(repo, smallest.path);
-  if (!insights.isSupportedByLlamaCpp) throw new ApiFailure("unsupported");
-
-  return { repo, name: modelName(repo), files, context: await contextMemory(insights) };
+  let files = ggufFiles(await sources.fetchTree(repo));
+  for (const file of [...files].reverse().slice(0, MAX_HEADERS)) {
+    const { insights, facts } = await sources.readHeader(repo, file.path);
+    if (!isWholeModel(facts)) {
+      files = files.filter((other) => other !== file);
+      continue;
+    }
+    if (!insights.isSupportedByLlamaCpp) throw new ApiFailure("unsupported");
+    return { repo, name: modelName(repo), files, context: await contextMemory(insights) };
+  }
+  throw new ApiFailure("no_gguf");
 }
 
 /**

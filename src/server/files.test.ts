@@ -38,6 +38,40 @@ describe("file list", () => {
   });
 });
 
+describe("helper files", () => {
+  test("Qwen4 35B A3B: no MTP heads or dflash drafts, so Q8_0 and BF16 are the model's again, and no 0.2 GB Q4_K_M", () => {
+    const files = ggufFiles(savedTree("unsloth/Qwen4-35B-A3B-GGUF"));
+    expect(files.filter((f) => /mtp|dflash/i.test(f.path))).toEqual([]);
+    expect(byLabel(files, "Q8_0")?.path).toBe("Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf");
+    expect(byLabel(files, "BF16")?.path).toBe("BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf");
+    expect(byLabel(files, "Q4_K_M")).toBeUndefined();
+    expect(files.at(-1)?.label).toBe("UD-IQ1_S");
+  });
+
+  test("GLM 5.3 Flash 2-bit: the vocabulary and the projector go, the model stays", () => {
+    expect(ggufFiles(savedTree("ahmed22xa/GLM-5.3-Flash-Heretic-Maya-2bit")).map((f) => f.path)).toEqual(["GLM-5.3-Flash-Heretic-Maya-2bit.gguf"]);
+  });
+
+  test("Qwen4 35B A3B Uncensored: no LoRA adapters", () => {
+    const files = ggufFiles(savedTree("AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF"));
+    expect(files.filter((f) => /lora/i.test(f.path))).toEqual([]);
+    expect(files.length).toBe(10);
+  });
+
+  test("helper words count only as whole words, and a repo of nothing but helpers keeps them", () => {
+    const flora = ggufFiles([
+      { type: "file", path: "Flora-7B-Q4_K_M.gguf", size: 4 },
+      { type: "file", path: "Flora-7B-draft-Q8_0.gguf", size: 1 },
+    ]);
+    expect(flora.map((f) => f.path)).toEqual(["Flora-7B-Q4_K_M.gguf"]);
+    const drafts = ggufFiles([
+      { type: "file", path: "Qwen3-0.6B-draft-Q8_0.gguf", size: 2 },
+      { type: "file", path: "Qwen3-0.6B-draft-Q4_K_M.gguf", size: 1 },
+    ]);
+    expect(drafts.map((f) => f.label)).toEqual(["Q8_0", "Q4_K_M"]);
+  });
+});
+
 describe("labels", () => {
   test("the PRD's regex catches names the library misses", () => {
     expect(byLabel(llama8B, "Q4_K_L")?.path).toBe("Meta-Llama-3.1-8B-Instruct-Q4_K_L.gguf");

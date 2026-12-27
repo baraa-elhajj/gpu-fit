@@ -1,6 +1,18 @@
 import { describe, expect, test, vi } from "vitest";
 import { savedTree } from "../../test/fixtures/hf.js";
-import { contextMemory, headerFailure, loadModel, type ContextEstimator, type ModelSources } from "./model.js";
+import type { GgufFileInfo } from "node-llama-cpp";
+import type { TreeEntry } from "./files.js";
+import {
+  contextMemory,
+  headerFacts,
+  headerFailure,
+  isWholeModel,
+  loadModel,
+  spliceParts,
+  type ContextEstimator,
+  type HeaderFacts,
+  type ModelSources,
+} from "./model.js";
 
 function fakeInsights(overrides: Partial<ContextEstimator> = {}): ContextEstimator {
   return {
@@ -12,12 +24,28 @@ function fakeInsights(overrides: Partial<ContextEstimator> = {}): ContextEstimat
   };
 }
 
-function sources(repo: string, insights = fakeInsights()): ModelSources & { readHeader: ReturnType<typeof vi.fn> } {
+/** Real headers' facts, read from Hugging Face on 2026-12-27. */
+const FACTS = {
+  qwen4: { type: "model", architecture: "qwen4exp", tensors: 911, blocks: 41 },
+  glm: { type: "model", architecture: "glm5-next", tensors: 1412, blocks: 46 },
+  vocab: { architecture: "llama", tensors: 0, blocks: 1 },
+  lora: { type: "adapter", architecture: "qwen4exp", tensors: 2 },
+  draft: { type: "model", architecture: "dflash", tensors: 81, blocks: 5 },
+  mtp: { type: "model", architecture: "qwen4exp", tensors: 32, blocks: 41 },
+} satisfies Record<string, HeaderFacts>;
+
+/** A repo's saved tree, and headers that are a whole model's unless `facts` says otherwise for a path. */
+function sources(
+  repo: string,
+  { insights = fakeInsights(), facts = {}, tree = savedTree(repo) }: { insights?: ContextEstimator; facts?: Record<string, HeaderFacts>; tree?: TreeEntry[] } = {},
+): ModelSources & { readHeader: ReturnType<typeof vi.fn> } {
   return {
-    fetchTree: async () => savedTree(repo),
-    readHeader: vi.fn(async () => insights),
+    fetchTree: async () => tree,
+    readHeader: vi.fn(async (_repo: string, path: string) => ({ insights, facts: facts[path] ?? FACTS.qwen4 })),
   };
 }
+
+const file = (path: string, gb: number): TreeEntry => ({ type: "file", path, size: gb * 1024 ** 3 });
 
 describe("loadModel", () => {
   test("reads one header, from the smallest file", async () => {
@@ -30,13 +58,83 @@ describe("loadModel", () => {
   });
 
   test("a repo with no GGUF files is no_gguf", async () => {
-    const empty: ModelSources = { fetchTree: async () => [], readHeader: async () => fakeInsights() };
+    const empty: ModelSources = { fetchTree: async () => [], readHeader: async () => ({ insights: fakeInsights(), facts: FACTS.qwen4 }) };
     await expect(loadModel("someone/empty", empty)).rejects.toMatchObject({ code: "no_gguf" });
   });
 
   test("a model llama.cpp can't run is unsupported", async () => {
-    const unsupported = sources("unsloth/Qwen3-32B-GGUF", fakeInsights({ isSupportedByLlamaCpp: false }));
+    const unsupported = sources("unsloth/Qwen3-32B-GGUF", { insights: fakeInsights({ isSupportedByLlamaCpp: false }) });
     await expect(loadModel("unsloth/Qwen3-32B-GGUF", unsupported)).rejects.toMatchObject({ code: "unsupported" });
+  });
+
+  test("a helper's header isn't the context's source: the next smallest file's is, and the helper isn't a version", async () => {
+    // Named like a version, so the name filter keeps it: only its header gives it away.
+    const tree = [file("model-Q4_K_M.gguf", 20), file("model-Q2_K.gguf", 12), file("extra/model-Q8_0.gguf", 1)];
+    const repo = sources("someone/model-GGUF", { tree, facts: { "extra/model-Q8_0.gguf": FACTS.mtp } });
+    const model = await loadModel("someone/model-GGUF", repo);
+    expect(repo.readHeader.mock.calls.map(([, path]) => path)).toEqual(["extra/model-Q8_0.gguf", "model-Q2_K.gguf"]);
+    expect(model.files.map((f) => f.path)).toEqual(["model-Q4_K_M.gguf", "model-Q2_K.gguf"]);
+  });
+
+  test("after three helpers' headers it stops: no_gguf", async () => {
+    const tree = [file("a.gguf", 4), file("b.gguf", 3), file("c.gguf", 2), file("d.gguf", 1)];
+    const facts = { "d.gguf": FACTS.lora, "c.gguf": FACTS.vocab, "b.gguf": FACTS.draft };
+    const repo = sources("someone/odd", { tree, facts });
+    await expect(loadModel("someone/odd", repo)).rejects.toMatchObject({ code: "no_gguf" });
+    expect(repo.readHeader).toHaveBeenCalledTimes(3);
+  });
+
+  test("the GLM repo whose vocabulary file made the weights 0.0 GB: only the model, and one header, its own", async () => {
+    const repo = sources("ahmed22xa/GLM-5.3-Flash-Heretic-Maya-2bit", { facts: { "GLM-5.3-Flash-Heretic-Maya-2bit.gguf": FACTS.glm } });
+    const model = await loadModel("ahmed22xa/GLM-5.3-Flash-Heretic-Maya-2bit", repo);
+    expect(model.files.map((f) => f.path)).toEqual(["GLM-5.3-Flash-Heretic-Maya-2bit.gguf"]);
+    expect(repo.readHeader).toHaveBeenCalledExactlyOnceWith("ahmed22xa/GLM-5.3-Flash-Heretic-Maya-2bit", "GLM-5.3-Flash-Heretic-Maya-2bit.gguf");
+  });
+});
+
+describe("whole model or helper, by its header", () => {
+  test.each([
+    ["Qwen4 35B A3B, UD-IQ1_S", FACTS.qwen4, true],
+    ["GLM 5.3 Flash, 2-bit", FACTS.glm, true],
+    ["an older file with no general.type or block count", { tensors: 291 }, true],
+    ["GLM 5.3 Flash's vocabulary: no tensors", FACTS.vocab, false],
+    ["a LoRA adapter", FACTS.lora, false],
+    ["a dflash draft model", FACTS.draft, false],
+    ["Qwen4 35B A3B's MTP head: 32 tensors for 41 layers", FACTS.mtp, false],
+  ])("%s: %s", (_, facts: HeaderFacts, whole) => {
+    expect(isWholeModel(facts)).toBe(whole);
+  });
+
+  test("a split file whose first part is metadata only: the parts splice into one, tensors from the rest", () => {
+    const part = (tensors: string[], extra: object = {}) =>
+      ({
+        tensorCount: tensors.length,
+        totalTensorCount: tensors.length,
+        totalMetadataSize: 100,
+        totalTensorInfoSize: tensors.length * 10,
+        fullTensorInfo: tensors.map((name) => ({ name })),
+        sourceData: [{ part: tensors.join() }],
+        ...extra,
+      }) as unknown as GgufFileInfo;
+    const first = part([], { metadata: { general: { architecture: "deepseek41" } }, fullTensorInfo: undefined, totalTensorInfoSize: undefined });
+    const info = spliceParts(first, [part(["a", "b"]), part(["c"])]);
+    expect(info.metadata).toBe(first.metadata);
+    expect(info).toMatchObject({ splicedParts: 3, totalTensorCount: 3, totalMetadataSize: 300, totalTensorInfoSize: 30 });
+    expect(info.fullTensorInfo).toEqual([
+      { name: "a", filePart: 2 },
+      { name: "b", filePart: 2 },
+      { name: "c", filePart: 3 },
+    ]);
+    expect(info.sourceData).toHaveLength(3);
+  });
+
+  test("the facts come from general.type and architecture, every part's tensors and the block count", () => {
+    const info = {
+      metadata: { general: { type: "model", architecture: "qwen4exp" } },
+      totalTensorCount: 911n,
+      architectureMetadata: { block_count: 41 },
+    } as unknown as GgufFileInfo;
+    expect(headerFacts(info)).toEqual(FACTS.qwen4);
   });
 });
 

@@ -30,9 +30,12 @@ const qwenHeader: ContextEstimator = {
   estimateContextResourceRequirementsV2: async ({ contextSize }) => ({ gpuVram: contextSize * 307_000, cpuRam: 0 }),
 };
 
+/** What Qwen3 32B's header says about the file: a whole model, 64 layers. */
+const qwenFacts = { type: "model", architecture: "qwen3", tensors: 707, blocks: 64 };
+
 /** A model store reading saved Hugging Face answers, caching in a temporary folder. */
 function savedModels(dir = mkdtempSync(join(tmpdir(), "gpu-fit-api-"))) {
-  const load = vi.fn((repo: string) => loadModel(repo, { fetchTree: async () => savedTree(repo), readHeader: async () => qwenHeader }));
+  const load = vi.fn((repo: string) => loadModel(repo, { fetchTree: async () => savedTree(repo), readHeader: async () => ({ insights: qwenHeader, facts: qwenFacts }) }));
   return { dir, load, store: createModelStore({ dir, load }) };
 }
 
