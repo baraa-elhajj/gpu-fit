@@ -63,7 +63,7 @@ export function GpuField({ hardware, ...picker }: PickerProps & { hardware: Hard
   useDismiss(box, open, () => close(false));
 
   return (
-    <span ref={box} className="relative inline-block">
+    <span ref={box} className="relative inline-block max-wide:static">
       <button
         ref={button}
         type="button"
@@ -78,7 +78,7 @@ export function GpuField({ hardware, ...picker }: PickerProps & { hardware: Hard
         <HardwarePicker
           {...picker}
           onDone={() => close(true)}
-          className="absolute top-full left-0 z-30 mt-3 max-h-[min(560px,70vh)] w-[480px] max-w-[calc(100vw-2rem)] shadow-2xl"
+          className="absolute top-full left-0 z-30 mt-3 max-h-[min(560px,70vh)] w-[480px] max-w-[calc(100vw-2rem)] shadow-2xl max-wide:inset-x-0 max-wide:w-auto max-wide:max-w-none"
         />
       )}
     </span>
@@ -148,7 +148,7 @@ export function HardwarePicker({ info, gpus, choice, ram, dispatch, onDone, clas
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={onKeyDown}
-          className="w-full rounded-md bg-well px-3 py-2 placeholder:text-white/60 focus:outline-3 focus:outline-white"
+          className="w-full rounded-md bg-well px-3 py-2 placeholder:text-white/70 focus:outline-3 focus:outline-white"
         />
       </div>
       <ul id={listId} role="listbox" aria-label="Hardware" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
@@ -168,7 +168,7 @@ export function HardwarePicker({ info, gpus, choice, ram, dispatch, onDone, clas
               onClick={() => pick(row)}
               className="flex cursor-pointer items-baseline gap-4 rounded-md px-3 py-1.5 aria-selected:bg-white/12"
             >
-              <span className="min-w-0 flex-1 truncate">{row.name}</span>
+              <span className="min-w-0 flex-1 wrap-anywhere">{row.name}</span>
               <span className="shrink-0 text-white/70">{formatMemory(row.memory)} GB</span>
               <span aria-hidden className="w-4 shrink-0 text-center">
                 {i === current ? "✓" : ""}

@@ -79,6 +79,13 @@ describe("errors", () => {
     await expect(fetchTree("o/r")).rejects.toMatchObject({ code: "rate_limited", retryAfter: 55 });
   });
 
+  test("429 falls back to Retry-After, then to 60 seconds", async () => {
+    answer(() => new Response(null, { status: 429, headers: { "retry-after": "30" } }));
+    await expect(fetchTree("o/r")).rejects.toMatchObject({ code: "rate_limited", retryAfter: 30 });
+    answer(() => new Response(null, { status: 429 }));
+    await expect(fetchTree("o/r")).rejects.toMatchObject({ code: "rate_limited", retryAfter: 60 });
+  });
+
   test("no network is offline", async () => {
     answer(() => Promise.reject(new TypeError("fetch failed")));
     await expect(searchModels("qwen3")).rejects.toMatchObject({ code: "offline" });

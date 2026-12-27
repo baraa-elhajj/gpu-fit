@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useReducer } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { api, RequestFailure } from "./api.js";
 import { Checker } from "./Checker.js";
-import { reducer, stateFromUrl, urlFromState } from "./state.js";
+import { useCheck } from "./motion.js";
+import { stateFromUrl, urlFromState } from "./state.js";
 
 // Board states with fixed data, in development only: `/?fixture`.
 const Preview = import.meta.env.DEV ? lazy(() => import("./preview/Preview.js")) : null;
@@ -19,7 +20,7 @@ export function App() {
 
 /** The check with live data: the URL restores it, the server answers it, and every verdict runs here. */
 function LiveApp() {
-  const [state, dispatch] = useReducer(reducer, location.search, stateFromUrl);
+  const [state, dispatch] = useCheck(stateFromUrl(location.search));
 
   // Hardware and the GPU list load once. Hardware loads again when the window regains focus,
   // since other apps may have freed or taken VRAM.

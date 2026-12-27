@@ -76,16 +76,19 @@ async function hfFetch(url: string, init: RequestInit = {}): Promise<Response> {
   }
   // With `redirect: "manual"`, a redirect to the file's storage means the file is there.
   if (response.ok || (response.status >= 300 && response.status < 400)) return response;
-  throw failureFor(response.status, response.headers.get("ratelimit"));
+  throw failureFor(response.status, response.headers);
 }
 
 /** The error for a status Hugging Face answered with. */
-export function failureFor(status: number, rateLimit: string | null = null): Error {
+/** The wait shown when Hugging Face limits requests without saying for how long. */
+const DEFAULT_RETRY_AFTER = 60;
+
+export function failureFor(status: number, headers?: Headers): Error {
   if (status === 401 || status === 403) return new ApiFailure("gated");
   if (status === 429) {
-    // `RateLimit: "api";r=0;t=55` says the limit resets in 55 seconds.
-    const seconds = /\bt=(\d+)/.exec(rateLimit ?? "")?.[1];
-    return new ApiFailure("rate_limited", seconds === undefined ? undefined : Number(seconds));
+    // `RateLimit: "api";r=0;t=55` says the limit resets in 55 seconds; `Retry-After: 55` is the standard way.
+    const seconds = /\bt=(\d+)/.exec(headers?.get("ratelimit") ?? "")?.[1] ?? /^\d+$/.exec(headers?.get("retry-after") ?? "")?.[0];
+    return new ApiFailure("rate_limited", seconds === undefined ? DEFAULT_RETRY_AFTER : Number(seconds));
   }
   return new Error(`Hugging Face answered ${status}`);
 }

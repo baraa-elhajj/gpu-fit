@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 export type BoardState = "idle" | "yes" | "slow" | "no";
 
 /** Real circuit boards come in blue, green, yellow and red, so the board's color is the verdict. */
-const STATES: Record<BoardState, { mask: string; trace: string; silk: string; metal: string }> = {
+export const STATES: Record<BoardState, { mask: string; trace: string; silk: string; metal: string }> = {
   idle: { mask: "#1B3F8B", trace: "#2A52A6", silk: "#FFFFFF", metal: "#E3B75F" },
   yes: { mask: "#0B6B43", trace: "#168257", silk: "#FFFFFF", metal: "#E3B75F" },
   slow: { mask: "#F0BC1E", trace: "#DFA90C", silk: "#17130A", metal: "#F3F1EA" },

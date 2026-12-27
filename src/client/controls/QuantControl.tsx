@@ -73,7 +73,7 @@ export function QuantControl({ files, selected, verdictFor, onChoose }: QuantCon
                   aria-label={label}
                   className="sr-only"
                 />
-                <span aria-hidden className="max-w-full truncate text-[17px] font-semibold">
+                <span aria-hidden className="max-w-full text-center text-[17px] font-semibold wrap-anywhere">
                   {file.label}
                 </span>
                 <span aria-hidden className="text-[14px] font-[450] text-white/70">

@@ -1,6 +1,6 @@
-import { useReducer } from "react";
 import { Checker } from "../Checker.js";
-import { reducer, type State } from "../state.js";
+import { useCheck } from "../motion.js";
+import type { State } from "../state.js";
 import { fixtures, type FixtureName } from "./fixtures.js";
 
 /**
@@ -27,6 +27,6 @@ export default function Preview() {
 }
 
 function Fixture({ initial }: { initial: State }) {
-  const [state, dispatch] = useReducer(reducer, initial);
+  const [state, dispatch] = useCheck(initial);
   return <Checker state={state} dispatch={dispatch} />;
 }

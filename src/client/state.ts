@@ -1,10 +1,12 @@
 import { defaultContext, formatTokens } from "../shared/context.js";
 import { estimateAppleGpuLimit } from "../shared/hardware.js";
 import type { GpuOption, Hardware, HardwareInfo, Model } from "../shared/types.js";
+import { verdict } from "../shared/verdict.js";
 import { GiB } from "../shared/units.js";
 import type { RequestFailure } from "./api.js";
 import { defaultFile } from "./choices.js";
 import { formatMemory } from "./copy.js";
+import type { BoardState } from "./theme.js";
 
 /** This computer's card (0 is the main one, then the others), or one picked from the list. */
 export type HardwareChoice = { kind: "this"; index: number } | { kind: "picked"; name: string; memory: number };
@@ -115,6 +117,13 @@ export function chosenCheck(state: State) {
   const file = model.files.find((f) => f.label === state.file);
   const context = model.context.find((c) => c.tokens === state.context);
   return file && context ? { model, file, context } : undefined;
+}
+
+/** The board's color: the verdict, or idle (blue) while there's nothing to check. */
+export function boardStateOf(state: State): BoardState {
+  const hardware = chosenHardware(state);
+  const check = chosenCheck(state);
+  return hardware && check ? verdict(hardware, check.file.bytes, check.context.bytes).answer : "idle";
 }
 
 // The URL keeps a check, so reload and bookmarks restore it:

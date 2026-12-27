@@ -22,31 +22,124 @@ const LINK_LINES = 8;
 const MODULE_PAD = 20;
 const OVERFLOW_GAP = 48;
 const TRACE = 3;
+/** Small screens: an Apple pool wraps under itself, at most this many columns a band. */
+const MAX_BAND_COLUMNS = 6;
+/** Between two bands of a wrapped pool; wider when the GPU limit's label sits there. */
+const BAND_GAP = 28;
+const BAND_GAP_WITH_LABEL = 56;
+/** The smallest board text on screen, in px, when the board is shrunk; capped so labels keep their room. */
+const MIN_TEXT = 11;
+const LABEL_SIZE = 18;
+const MAX_LABEL_SIZE = 30;
+const GPU_NAME_SIZE = 19;
+const MAX_GPU_NAME_SIZE = 24;
+/** A model loads: all its chips fill in this long, one after another. */
+const FILL_MS = 500;
+const CHEVRON_STEP_MS = 400;
 
 const gridWidth = (columns: number) => Math.max(0, columns * STEP - GAP);
 const rowCenter = (row: number) => GRID_TOP + row * STEP + CHIP / 2;
 const gpuTop = GRID_TOP + (GRID_HEIGHT - GPU) / 2;
 
-/** Where each part of the board goes, before any shrinking. */
-export function boardGeometry(hardware: Hardware, layout: BoardLayout) {
+/**
+ * Chips laid out from `x, y`: top to bottom, then the next column. After `columns` columns a grid
+ * wraps under itself into another band `bandStep` lower, like lines of text.
+ */
+type Grid = { x: number; y: number; columns: number; bandStep: number };
+
+/** A grid that never wraps. */
+const unwrapped = (x: number, y: number): Grid => ({ x, y, columns: Infinity, bandStep: 0 });
+
+/** Height of `count` chips stacked in one column, at most a full column. */
+const stackHeight = (count: number) => Math.min(ROWS, count) * STEP - GAP;
+
+function chipAt(grid: Grid, i: number): { x: number; y: number } {
+  const column = Math.floor(i / ROWS);
+  const band = Math.floor(column / grid.columns);
+  return { x: grid.x + (column % grid.columns) * STEP, y: grid.y + band * grid.bandStep + (i % ROWS) * STEP };
+}
+
+/**
+ * Where the GPU limit line falls: the band, the column gap it starts in, and how far down the next
+ * column the limit reaches, in chips. A line between two bands closes the first.
+ */
+export function limitSpot(chips: number, columnsPerBand: number) {
+  const full = Math.floor(chips / ROWS + 1e-9);
+  const rest = chips - full * ROWS;
+  let band = Math.floor(full / columnsPerBand);
+  if (band > 0 && rest <= 1e-6 && full % columnsPerBand === 0) band -= 1;
+  return { band, column: band ? full - band * columnsPerBand : full, rest };
+}
+
+/**
+ * Where each part of the board goes, before any shrinking. `vertical` (small screens) puts an
+ * NVIDIA card's RAM under its VRAM, with the link running down and RAM's label under the module,
+ * and wraps an Apple pool into bands of at most six columns, balanced.
+ */
+export function boardGeometry(hardware: Hardware, layout: BoardLayout, vertical = false) {
   const memoryX = GPU + GPU_GAP;
   const [first, second] = layout.regions;
-  const firstEnd = memoryX + gridWidth(first!.columns);
   if (hardware.kind === "apple") {
-    return { kind: "apple", memoryX, firstEnd, width: firstEnd, height: GRID_TOP + GRID_HEIGHT + 44 } as const;
+    const bands = vertical ? Math.max(1, Math.ceil(first!.columns / MAX_BAND_COLUMNS)) : 1;
+    const columns = Math.ceil(first!.columns / bands);
+    const firstEnd = memoryX + gridWidth(columns);
+    // The GPU limit's label sits under the band holding the line.
+    const labelBand = layout.gpuLimitChips === undefined ? -1 : limitSpot(layout.gpuLimitChips, columns).band;
+    const bandStep = GRID_HEIGHT + (labelBand >= 0 && labelBand < bands - 1 ? BAND_GAP_WITH_LABEL : BAND_GAP);
+    const bottom = GRID_TOP + (bands - 1) * bandStep + GRID_HEIGHT;
+    const overflowY = bottom + 72;
+    return {
+      kind: "apple",
+      memory: { x: memoryX, y: GRID_TOP, columns, bandStep } as Grid,
+      firstEnd,
+      // Wide: past the pool, running off the screen. Small: under the last band and its label.
+      overflow: vertical ? { x: memoryX, y: overflowY } : { x: firstEnd + OVERFLOW_GAP, y: GRID_TOP },
+      width: firstEnd,
+      height: vertical && layout.overflow.length ? overflowY + stackHeight(layout.overflow.length) + 4 : bottom + 44,
+    } as const;
   }
-  const moduleX = firstEnd + LINK;
+  const vramWidth = gridWidth(first!.columns);
+  const firstEnd = memoryX + vramWidth;
+  const memory = unwrapped(memoryX, GRID_TOP);
   const moduleWidth = gridWidth(second!.columns) + 2 * MODULE_PAD;
+  const moduleHeight = GRID_HEIGHT + 2 * MODULE_PAD;
+  if (!vertical) {
+    const moduleX = firstEnd + LINK;
+    const width = moduleX + moduleWidth;
+    return {
+      kind: "nvidia",
+      memory,
+      firstEnd,
+      module: { x: moduleX, y: GRID_TOP - MODULE_PAD, width: moduleWidth, height: moduleHeight },
+      ramLabel: { x: moduleX, y: LABEL_Y },
+      link: { vertical: false, from: firstEnd - CHIP / 2, to: moduleX + FRAME, at: GRID_TOP + GRID_HEIGHT / 2 } as LinkLine,
+      overflow: { x: width + OVERFLOW_GAP, y: GRID_TOP },
+      width,
+      height: GRID_TOP + GRID_HEIGHT + MODULE_PAD + 8,
+    } as const;
+  }
+  // The link drops from the middle of VRAM; the module sits under it, starting at the left edge when
+  // it's wide enough. What doesn't fit goes under RAM's label, where it shows before running off the screen.
+  const at = memoryX + vramWidth / 2;
+  const moduleY = GRID_TOP + GRID_HEIGHT + LINK;
+  const moduleX = Math.max(0, at - moduleWidth / 2);
+  const labelY = moduleY + moduleHeight + 30;
+  const overflowY = labelY + 36;
   return {
     kind: "nvidia",
-    memoryX,
+    memory,
     firstEnd,
-    moduleX,
-    moduleWidth,
-    width: moduleX + moduleWidth,
-    height: GRID_TOP + GRID_HEIGHT + MODULE_PAD + 8,
+    module: { x: moduleX, y: moduleY, width: moduleWidth, height: moduleHeight },
+    ramLabel: { x: moduleX, y: labelY },
+    link: { vertical: true, from: GRID_TOP + GRID_HEIGHT - CHIP / 2, to: moduleY + FRAME, at } as LinkLine,
+    overflow: { x: moduleX + MODULE_PAD, y: overflowY },
+    width: Math.max(firstEnd, moduleX + moduleWidth),
+    height: layout.overflow.length ? overflowY + stackHeight(layout.overflow.length) + 4 : labelY + 10,
   } as const;
 }
+
+/** The link's line: `from` and `to` run along it, `at` is its middle across. */
+type LinkLine = { vertical: boolean; from: number; to: number; at: number };
 
 export type BoardProps = {
   hardware: Hardware;
@@ -55,18 +148,47 @@ export type BoardProps = {
   /** One sentence for screen readers. */
   label: string;
   scale: number;
+  /** Small screens: RAM under VRAM. */
+  vertical?: boolean;
+  /** A model just loaded: chips fill in order. */
+  fillIn?: boolean;
+  /** A header is being read: a highlight sweeps the empty chips. */
+  sweep?: boolean;
 };
+
+/** Where a chip falls in the fill order, for the fill-in motion; and whether it's the last one filled. */
+type Order = { rank: number; total: number; last: boolean };
 
 /**
  * The circuit board, read left to right: the GPU, its memory, the link, system RAM,
  * then whatever has nowhere to go, running off the screen.
  */
-export function Board({ hardware, layout, state, label, scale }: BoardProps) {
+export function Board({ hardware, layout, state, label, scale, vertical = false, fillIn = false, sweep = false }: BoardProps) {
   const hatch = useId();
-  const geometry = boardGeometry(hardware, layout);
+  const chipsClip = useId();
+  const sheen = useId();
+  const geometry = boardGeometry(hardware, layout, vertical);
   const [first, second] = layout.regions;
   const memoryEnd = geometry.firstEnd;
-  const overflowX = geometry.width + OVERFLOW_GAP;
+  // Shrunk boards keep their text readable, up to the room the labels have.
+  const labelSize = Math.min(MAX_LABEL_SIZE, Math.max(LABEL_SIZE, MIN_TEXT / scale));
+  const nameSize = Math.min(MAX_GPU_NAME_SIZE, Math.max(GPU_NAME_SIZE, MIN_TEXT / scale));
+
+  // Chips fill VRAM (or the pool) first, then RAM, then what doesn't fit: count them in that order.
+  const groups = [...layout.regions.map((region) => region.chips), layout.overflow];
+  const filled = groups.map((chips) => chips.filter(isFilled).length);
+  const total = filled.reduce((a, b) => a + b, 0);
+  const orders = groups.map((chips, g) => {
+    const before = filled.slice(0, g).reduce((a, b) => a + b, 0);
+    return (i: number): Order | undefined =>
+      isFilled(chips[i]!)
+        ? { rank: before + i, total, last: layout.lastFilled?.region === g && layout.lastFilled.chip === i }
+        : undefined;
+  });
+  const ram = geometry.kind === "nvidia" ? unwrapped(geometry.module.x + MODULE_PAD, geometry.module.y + MODULE_PAD) : undefined;
+  const overflow = unwrapped(geometry.overflow.x, geometry.overflow.y);
+  const chipGrids = [{ grid: geometry.memory, count: first!.chips.length }];
+  if (ram) chipGrids.push({ grid: ram, count: second!.chips.length });
 
   return (
     <svg
@@ -82,49 +204,93 @@ export function Board({ hardware, layout, state, label, scale }: BoardProps) {
           <rect width="8" height="8" className="fill-well" />
           <rect width="3" height="8" className="fill-hatch" />
         </pattern>
+        {sweep && (
+          <>
+            <clipPath id={chipsClip}>
+              {chipGrids.flatMap(({ grid, count }) =>
+                Array.from({ length: count }, (_, i) => {
+                  const { x, y } = chipAt(grid, i);
+                  return <rect key={`${grid.x} ${grid.y} ${i}`} x={x + FRAME} y={y + FRAME} width={WELL} height={WELL} />;
+                }),
+              )}
+            </clipPath>
+            <linearGradient id={sheen}>
+              <stop offset="0" className="[stop-color:var(--color-silk)] [stop-opacity:0]" />
+              <stop offset="0.5" className="[stop-color:var(--color-silk)] [stop-opacity:0.3]" />
+              <stop offset="1" className="[stop-color:var(--color-silk)] [stop-opacity:0]" />
+            </linearGradient>
+          </>
+        )}
       </defs>
 
       <Traces memoryEnd={memoryEnd} />
 
       {geometry.kind === "nvidia" && (
         <>
-          <RamModule x={geometry.moduleX} width={geometry.moduleWidth} />
-          <Link from={memoryEnd - CHIP / 2} to={geometry.moduleX + FRAME} slow={state === "slow"} />
-          <Label x={geometry.memoryX}>VRAM, {formatMemory(first!.bytes)} GB</Label>
-          <Label x={geometry.moduleX}>System RAM, {formatMemory(second!.bytes)} GB</Label>
-          <Chips x={geometry.moduleX + MODULE_PAD} chips={second!.chips} hatch={hatch} />
+          <RamModule {...geometry.module} />
+          <Link {...geometry.link} slow={state === "slow"} />
+          <Label x={geometry.memory.x} y={LABEL_Y} size={labelSize}>
+            VRAM, {formatMemory(first!.bytes)} GB
+          </Label>
+          <Label {...geometry.ramLabel} size={labelSize}>
+            System RAM, {formatMemory(second!.bytes)} GB
+          </Label>
+          <Chips grid={ram!} chips={second!.chips} hatch={hatch} order={orders[1]!} fillIn={fillIn} />
         </>
       )}
-      {hardware.kind === "apple" && <Label x={geometry.memoryX}>Unified memory, {formatMemory(first!.bytes)} GB</Label>}
+      {hardware.kind === "apple" && (
+        <Label x={geometry.memory.x} y={LABEL_Y} size={labelSize}>
+          Unified memory, {formatMemory(first!.bytes)} GB
+        </Label>
+      )}
 
-      <Gpu name={hardware.name} />
-      <Chips x={geometry.memoryX} chips={first!.chips} hatch={hatch} />
+      <Gpu name={hardware.name} size={nameSize} />
+      <Chips grid={geometry.memory} chips={first!.chips} hatch={hatch} order={orders[0]!} fillIn={fillIn} />
 
       {hardware.kind === "apple" && layout.gpuLimitChips !== undefined && (
         <GpuLimit
-          x={geometry.memoryX}
+          grid={geometry.memory}
           end={memoryEnd}
           chips={layout.gpuLimitChips}
+          size={labelSize}
           text={`GPU limit, ${formatMemory(hardware.gpuLimit)} GB${hardware.source === "picked" ? " (estimated)" : ""}`}
         />
       )}
 
       {layout.overflow.map((fill, i) => (
-        <OverflowChip key={i} x={overflowX + Math.floor(i / ROWS) * STEP} y={GRID_TOP + (i % ROWS) * STEP} fill={fill} />
+        <OverflowChip
+          key={i}
+          {...chipAt(overflow, i)}
+          fill={fill}
+          order={orders[groups.length - 1]!(i)}
+          fillIn={fillIn}
+        />
       ))}
+
+      {sweep && (
+        <g clipPath={`url(#${chipsClip})`} aria-hidden>
+          <rect
+            width={WELL * 4}
+            height={geometry.height}
+            fill={`url(#${sheen})`}
+            style={{ "--sweep-to": `${geometry.width + WELL * 4}px` } as React.CSSProperties}
+            className="opacity-0 transform-fill motion-safe:animate-sweep motion-safe:opacity-100"
+          />
+        </g>
+      )}
     </svg>
   );
 }
 
-function Label({ x, children }: { x: number; children: React.ReactNode }) {
+function Label({ x, y, size, children }: { x: number; y: number; size: number; children: React.ReactNode }) {
   return (
-    <text x={x} y={LABEL_Y} className="fill-silk text-[18px] font-semibold">
+    <text x={x} y={y} style={{ fontSize: size }} className="fill-silk font-semibold">
       {children}
     </text>
   );
 }
 
-function Gpu({ name }: { name: string }) {
+function Gpu({ name, size }: { name: string; size: number }) {
   const pins = Array.from({ length: GPU_PINS }, (_, i) => 16 + (i * (GPU - 32)) / (GPU_PINS - 1));
   return (
     <g transform={`translate(0 ${gpuTop})`}>
@@ -137,7 +303,7 @@ function Gpu({ name }: { name: string }) {
       <rect width={GPU} height={GPU} rx={8} className="fill-chip" />
       <rect x={12} y={12} width={GPU - 24} height={GPU - 24} rx={4} fill="none" strokeWidth={2} className="stroke-well" />
       <foreignObject x={12} y={12} width={GPU - 24} height={GPU - 24}>
-        <div className="flex h-full items-center justify-center px-3 text-center text-[19px] leading-tight font-bold text-white">
+        <div style={{ fontSize: size }} className="flex h-full items-center justify-center px-3 text-center leading-tight font-bold text-white">
           {name}
         </div>
       </foreignObject>
@@ -145,11 +311,29 @@ function Gpu({ name }: { name: string }) {
   );
 }
 
+const isFilled = (fill: ChipFill) => fill.weights + fill.context > 0;
+
+/** The fill-in motion for one chip: its share of the 500 ms, after the chips before it. */
+function FillIn({ order, active, children }: { order?: Order; active: boolean; children: React.ReactNode }) {
+  if (!active || !order) return <g>{children}</g>;
+  const share = FILL_MS / order.total;
+  return (
+    <g
+      style={{ animationDuration: `${share}ms`, animationDelay: `${order.rank * share}ms` }}
+      className="origin-top transform-fill motion-safe:animate-chip-fill"
+    >
+      {children}
+    </g>
+  );
+}
+
+type ChipProps = { x: number; y: number; fill: ChipFill; hatch: string; order?: Order; fillIn: boolean };
+
 /** One memory chip: a dark package with metal pads, and a well that fills top to bottom. */
-function Chip({ x, y, fill, hatch }: { x: number; y: number; fill: ChipFill; hatch: string }) {
+function Chip({ x, y, fill, hatch, order, fillIn }: ChipProps) {
   const filled = fill.weights + fill.context;
   return (
-    <g transform={`translate(${x} ${y})`}>
+    <g transform={`translate(${x} ${y})`} data-last-filled={order?.last || undefined}>
       {[10, 28, 46].map((padX) => (
         <g key={padX} className="fill-metal">
           <rect x={padX} y={-4} width={10} height={6} />
@@ -158,8 +342,10 @@ function Chip({ x, y, fill, hatch }: { x: number; y: number; fill: ChipFill; hat
       ))}
       <rect width={CHIP} height={CHIP} rx={5} className="fill-chip" />
       <rect x={FRAME} y={FRAME} width={WELL} height={WELL * fill.capacity} className="fill-well" />
-      <rect x={FRAME} y={FRAME} width={WELL} height={WELL * fill.weights} className="fill-weights" />
-      <rect x={FRAME} y={FRAME + WELL * fill.weights} width={WELL} height={WELL * fill.context} className="fill-context" />
+      <FillIn order={order} active={fillIn}>
+        <rect x={FRAME} y={FRAME} width={WELL} height={WELL * fill.weights} className="fill-weights" />
+        <rect x={FRAME} y={FRAME + WELL * fill.weights} width={WELL} height={WELL * fill.context} className="fill-context" />
+      </FillIn>
       {fill.reserved > 0 && (
         <rect
           x={FRAME}
@@ -176,19 +362,19 @@ function Chip({ x, y, fill, hatch }: { x: number; y: number; fill: ChipFill; hat
   );
 }
 
-function Chips({ x, chips, hatch }: { x: number; chips: ChipFill[]; hatch: string }) {
-  return chips.map((fill, i) => (
-    <Chip key={i} x={x + Math.floor(i / ROWS) * STEP} y={GRID_TOP + (i % ROWS) * STEP} fill={fill} hatch={hatch} />
-  ));
+function Chips({ grid, chips, hatch, order, fillIn }: { grid: Grid; chips: ChipFill[]; hatch: string; order: (i: number) => Order | undefined; fillIn: boolean }) {
+  return chips.map((fill, i) => <Chip key={i} {...chipAt(grid, i)} fill={fill} hatch={hatch} order={order(i)} fillIn={fillIn} />);
 }
 
 /** Memory with nowhere to go: a dashed outline holding what doesn't fit. */
-function OverflowChip({ x, y, fill }: { x: number; y: number; fill: ChipFill }) {
+function OverflowChip({ x, y, fill, order, fillIn }: Omit<ChipProps, "hatch">) {
   return (
-    <g transform={`translate(${x} ${y})`}>
+    <g transform={`translate(${x} ${y})`} data-last-filled={order?.last || undefined}>
       <rect x={1} y={1} width={CHIP - 2} height={CHIP - 2} rx={5} fill="none" strokeWidth={2} strokeDasharray="7 5" className="stroke-silk" />
-      <rect x={FRAME} y={FRAME} width={WELL} height={WELL * fill.weights} className="fill-weights" />
-      <rect x={FRAME} y={FRAME + WELL * fill.weights} width={WELL} height={WELL * fill.context} className="fill-context" />
+      <FillIn order={order} active={fillIn}>
+        <rect x={FRAME} y={FRAME} width={WELL} height={WELL * fill.weights} className="fill-weights" />
+        <rect x={FRAME} y={FRAME + WELL * fill.weights} width={WELL} height={WELL * fill.context} className="fill-context" />
+      </FillIn>
     </g>
   );
 }
@@ -231,9 +417,7 @@ function Traces({ memoryEnd }: { memoryEnd: number }) {
 }
 
 /** System RAM sits on its own module, a board in the trace color with metal contacts. */
-function RamModule({ x, width }: { x: number; width: number }) {
-  const y = GRID_TOP - MODULE_PAD;
-  const height = GRID_HEIGHT + 2 * MODULE_PAD;
+function RamModule({ x, y, width, height }: { x: number; y: number; width: number; height: number }) {
   const contacts = Array.from({ length: Math.floor((width - 24) / 12) }, (_, i) => x + 14 + i * 12);
   return (
     <g>
@@ -245,24 +429,34 @@ function RamModule({ x, width }: { x: number; width: number }) {
   );
 }
 
-/** The link between VRAM and system RAM. Slow: thicker lines, with chevrons running toward RAM. */
-function Link({ from, to, slow }: { from: number; to: number; slow: boolean }) {
-  const middle = GRID_TOP + GRID_HEIGHT / 2;
+/**
+ * The link between VRAM and system RAM: across on wide screens, down on small ones. Slow: thicker
+ * lines, with chevrons running toward RAM.
+ */
+function Link({ vertical, from, to, at, slow }: LinkLine & { slow: boolean }) {
   const spacing = 14;
   const reach = ((LINK_LINES - 1) / 2) * spacing + 14;
-  const chevrons = [0.35, 0.6, 0.85].map((at) => from + CHIP / 2 + (to - from - CHIP / 2) * at);
+  const chevrons = [0.35, 0.6, 0.85].map((t) => from + CHIP / 2 + (to - from - CHIP / 2) * t);
+  // Draw as if across, then turn: on a small screen the link runs down.
+  const point = (along: number, across: number) => (vertical ? `${at + across},${along}` : `${along},${at + across}`);
   return (
     <g>
       <g strokeWidth={slow ? 6 : TRACE} className="stroke-metal">
         {Array.from({ length: LINK_LINES }, (_, i) => {
-          const y = middle + (i - (LINK_LINES - 1) / 2) * spacing;
-          return <line key={i} x1={from} x2={to} y1={y} y2={y} />;
+          const across = (i - (LINK_LINES - 1) / 2) * spacing;
+          return <polyline key={i} points={`${point(from, across)} ${point(to, across)}`} />;
         })}
       </g>
       {slow && (
         <g fill="none" strokeWidth={5} strokeLinejoin="miter" className="stroke-silk">
-          {chevrons.map((x) => (
-            <polyline key={x} points={`${x - 12},${middle - reach} ${x + 12},${middle} ${x - 12},${middle + reach}`} />
+          {/* They light up in turn toward RAM, a loop every 1.2 s. */}
+          {chevrons.map((c, i) => (
+            <polyline
+              key={c}
+              points={`${point(c - 12, -reach)} ${point(c + 12, 0)} ${point(c - 12, reach)}`}
+              style={{ animationDelay: `${i * CHEVRON_STEP_MS}ms` }}
+              className="motion-safe:animate-chevron"
+            />
           ))}
         </g>
       )}
@@ -272,28 +466,31 @@ function Link({ from, to, slow }: { from: number; to: number; slow: boolean }) {
 
 /**
  * Apple: a 3px line after the last chip the GPU may use. When that falls mid-column,
- * the line steps around the chips above it.
+ * the line steps around the chips above it. In a wrapped pool it sits in its band, and a line
+ * between two bands closes the first rather than opening the second.
  */
-function GpuLimit({ x, end, chips, text }: { x: number; end: number; chips: number; text: string }) {
-  const column = Math.floor(chips / ROWS + 1e-9);
-  const rest = chips - column * ROWS;
+function GpuLimit({ grid, end, chips, size, text }: { grid: Grid; end: number; chips: number; size: number; text: string }) {
+  const { band, column, rest } = limitSpot(chips, grid.columns);
+  const x = grid.x;
+  const bandTop = grid.y + band * grid.bandStep;
   const gapX = (c: number) => x + c * STEP - GAP / 2;
-  const top = GRID_TOP - 14;
-  const bottom = GRID_TOP + GRID_HEIGHT + 12;
+  // Under the pool's label it rises 14 past the chips; between bands, only into its half of the gap.
+  const top = bandTop - (band > 0 ? 8 : 14);
+  const bottom = bandTop + GRID_HEIGHT + 12;
   let d = `M ${gapX(column)} ${top} V ${bottom}`;
   if (rest > 1e-6) {
     const row = Math.floor(rest);
     const part = rest - row;
-    const y = part < 1e-6 ? GRID_TOP + row * STEP - GAP / 2 : GRID_TOP + row * STEP + part * CHIP;
+    const y = part < 1e-6 ? bandTop + row * STEP - GAP / 2 : bandTop + row * STEP + part * CHIP;
     d = `M ${gapX(column + 1)} ${top} V ${y} H ${gapX(column)} V ${bottom}`;
   }
   // Keep the label under the pool: Saira at 18px averages about 9.5px a character.
-  const half = (text.length * 9.5) / 2;
+  const half = (text.length * 9.5 * (size / LABEL_SIZE)) / 2;
   const labelX = Math.min(Math.max(gapX(column), x + half), end - half);
   return (
     <g>
       <path d={d} fill="none" strokeWidth={3} className="stroke-silk" />
-      <text x={labelX} y={bottom + 24} textAnchor="middle" className="fill-silk text-[18px] font-semibold">
+      <text x={labelX} y={bottom + 24} textAnchor="middle" style={{ fontSize: size }} className="fill-silk font-semibold">
         {text}
       </text>
     </g>

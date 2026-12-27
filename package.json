@@ -12,9 +12,11 @@
     "start": "npm run build && node dist/node/server/main.js --open",
     "dev": "concurrently --kill-others --names server,client \"tsx watch src/server/main.ts\" \"vite\"",
     "build": "vite build && tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json && tsc -p src/client/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/client/tsconfig.json && tsc -p e2e/tsconfig.json",
     "test": "vitest run",
-    "check": "tsx src/server/check.ts"
+    "test:e2e": "playwright test",
+    "check": "tsx src/server/check.ts",
+    "perf": "tsx src/server/perf.ts"
   },
   "overrides": {
     "@node-llama-cpp/linux-x64-cuda": "npm:empty-npm-package@1.0.0",
@@ -35,6 +37,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",

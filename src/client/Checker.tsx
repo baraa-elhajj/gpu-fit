@@ -8,6 +8,7 @@ import { GpuField, HardwarePicker } from "./controls/GpuField.js";
 import { ModelField } from "./controls/ModelField.js";
 import { QuantControl } from "./controls/QuantControl.js";
 import { answerText, failureMessage, NO_GPU, vramBusy } from "./copy.js";
+import { useJustChanged } from "./motion.js";
 import { Screen } from "./Screen.js";
 import { stateColors } from "./theme.js";
 import { chosenCheck, chosenHardware, isLoaded, modelRepo, type Action, type State } from "./state.js";
@@ -20,6 +21,8 @@ const RETRY = new Set(["offline", "unknown"]);
  * hardware, quantization or context sends no request. The live app and the dev preview both use it.
  */
 export function Checker({ state, dispatch }: { state: State; dispatch: Dispatch<Action> }) {
+  // A model just loaded: its chips fill in order. Changing the file or context fills them at once.
+  const fillIn = useJustChanged(state.model.status === "ready" ? state.model.model.repo : undefined, 600);
   if (!isLoaded(state) || !state.info) return <div style={stateColors("idle")} className="h-screen bg-mask" />;
 
   const hardware = chosenHardware(state);
@@ -74,12 +77,14 @@ export function Checker({ state, dispatch }: { state: State; dispatch: Dispatch<
           hardware,
           layout: boardLayout(hardware, check?.file.bytes, check?.context.bytes),
           label: boardLabel(hardware, name, check && `${answer} ${detail}`),
+          fillIn,
+          sweep: state.model.status === "reading",
         }
       }
       // No GPU found: the picker takes the board's place, under the message.
-      noBoard={<HardwarePicker {...picker} className="h-full max-h-[480px] w-[480px] max-w-full" />}
+      noBoard={<HardwarePicker {...picker} className="h-full max-h-[480px] w-full max-w-[480px] max-wide:h-[60vh]" />}
       controls={
-        <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-5">
+        <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-5 max-wide:grid-cols-1 max-wide:gap-3">
           <QuantControl
             key={model?.repo}
             files={model?.files}

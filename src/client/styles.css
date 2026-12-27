@@ -8,6 +8,9 @@
 @theme {
   --font-sans: "Saira Variable", sans-serif;
 
+  /* Below 900px (max-wide:), the PRD's small-screen layout. */
+  --breakpoint-wide: 900px;
+
   --color-mask: #1b3f8b;
   --color-trace: #2a52a6;
   --color-silk: #ffffff;
@@ -22,4 +25,38 @@
   --color-mark-yes: #3ddc91;
   --color-mark-slow: #f0bc1e;
   --color-mark-no: #ff6b63;
+
+  /*
+   * The PRD's motion, used through motion-safe: so prefers-reduced-motion turns it off. The new
+   * verdict's color spreading as a circle is in motion.ts. Durations and delays are set per element.
+   */
+  --animate-chip-fill: chip-fill ease-out both;
+  --animate-chevron: chevron 1.2s linear infinite;
+  --animate-sweep: sweep 1.6s ease-in-out infinite;
+
+  /* A model loads: each chip fills top to bottom, one after another. */
+  @keyframes chip-fill {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  /* Slow: the chevrons light up in turn, running toward RAM. */
+  @keyframes chevron {
+    0%,
+    100% {
+      opacity: 0.25;
+    }
+    25% {
+      opacity: 1;
+    }
+  }
+  /* Reading a header: one highlight crosses the empty chips. */
+  @keyframes sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(var(--sweep-to));
+    }
+  }
 }

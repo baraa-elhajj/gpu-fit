@@ -58,7 +58,7 @@ export function ContextControl({ stops, selected, verdictFor, onChoose }: Contex
                   style={{ left: `${(i / last) * 100}%` }}
                   className="absolute top-0 flex w-11 -translate-x-1/2 cursor-pointer flex-col items-center gap-1"
                 >
-                  <span aria-hidden className={`text-[16px] ${stop.tokens === current.tokens ? "font-bold" : "font-medium text-white/75"}`}>
+                  <span aria-hidden className={`text-[16px] max-wide:text-[14px] ${stop.tokens === current.tokens ? "font-bold" : "font-medium text-white/75"}`}>
                     {formatTokens(stop.tokens)}
                   </span>
                   <span className="sr-only">{stopLabel(stop, result)}</span>

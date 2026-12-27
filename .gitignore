@@ -5,3 +5,5 @@ dist/
 *.log
 docs/
 CLAUDE.md
+test-results/
+playwright-report/

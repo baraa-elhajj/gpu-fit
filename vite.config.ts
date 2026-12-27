@@ -5,6 +5,9 @@ import { DEFAULT_PORT } from "./src/server/config.js";
 
 export default defineConfig({
   root: "src/client",
+  // Playwright's dev server gets its own cache, and with it its own process lock, so it can run
+  // next to `npm run dev`.
+  cacheDir: process.env.GPU_FIT_E2E ? `${import.meta.dirname}/node_modules/.vite-e2e` : undefined,
   plugins: [react(), tailwindcss()],
   build: {
     outDir: "../../dist/client",

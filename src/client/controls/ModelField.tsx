@@ -126,7 +126,7 @@ export function ModelField({ name, autoFocus, onPick }: { name?: string; autoFoc
 
   const listOpen = open && search !== undefined;
   return (
-    <span ref={box} className="relative inline-block">
+    <span ref={box} className="relative inline-block max-wide:static">
       <input
         ref={input}
         role="combobox"
@@ -146,10 +146,10 @@ export function ModelField({ name, autoFocus, onPick }: { name?: string; autoFoc
           setOpen(true);
         }}
         onKeyDown={onKeyDown}
-        className="max-w-[16em] min-w-[5em] border-b-[3px] border-current bg-transparent font-bold field-sizing-content placeholder:font-[450] placeholder:text-current placeholder:opacity-70 focus:outline-none"
+        className="max-w-[16em] min-w-[5em] border-b-[3px] border-current bg-transparent font-bold field-sizing-content placeholder:font-[450] placeholder:text-current focus:outline-3 focus:outline-offset-1 focus:outline-silk"
       />
       {listOpen && (
-        <div className="absolute top-full left-0 z-30 mt-3 w-[600px] max-w-[calc(100vw-2rem)] rounded-lg bg-chip p-2 text-[18px] font-medium text-white shadow-2xl">
+        <div className="absolute top-full left-0 z-30 mt-3 w-[600px] max-w-[calc(100vw-2rem)] rounded-lg bg-chip p-2 text-[18px] font-medium text-white shadow-2xl max-wide:inset-x-0 max-wide:w-auto max-wide:max-w-none max-wide:text-[16px]">
           {search.status === "failed" ? (
             <p className="px-3 py-2">{failureMessage(search.failure.code, search.failure.retryAfter)}</p>
           ) : search.status === "done" && results.length === 0 ? (
@@ -171,7 +171,7 @@ export function ModelField({ name, autoFocus, onPick }: { name?: string; autoFoc
                   onClick={() => pick(result)}
                   className="flex cursor-pointer items-baseline gap-4 rounded-md px-3 py-2 aria-selected:bg-white/12"
                 >
-                  <span className="min-w-0 flex-1 truncate">
+                  <span className="min-w-0 flex-1 wrap-anywhere">
                     <span className="text-white/70">{owner}/</span>
                     <span className="font-semibold">{repoName}</span>
                   </span>

@@ -155,15 +155,24 @@ describe("model search", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Qwen3 32B" })));
   });
 
-  test("a gated model shows the login message and keeps the blue board", async () => {
-    modelAnswer = () => json({ error: "gated" }, 403);
+  test("no results says so", async () => {
     const user = userEvent.setup();
     start();
-    await user.type(await screen.findByRole("combobox", { name: "Model name on Hugging Face" }), "gemma");
-    await screen.findByRole("option", { name: /gemma-3-27b/ });
-    await user.keyboard("{Enter}");
-    await waitFor(() => expect(answer().textContent).toContain("This repo needs a Hugging Face login."));
-    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    await user.type(await screen.findByRole("combobox", { name: "Model name on Hugging Face" }), "zzz");
+    await screen.findByText('No GGUF models match "zzz". Try a shorter name.');
+  });
+
+  test.each([
+    [404, { error: "no_gguf" }, "This repo has no GGUF files to check. Pick another one.", false],
+    [403, { error: "gated" }, "This repo needs a Hugging Face login. Pick another upload of the same model, or set HF_TOKEN and restart.", false],
+    [422, { error: "unsupported" }, "llama.cpp can't run this type of model yet.", false],
+    [429, { error: "rate_limited", retryAfter: 55 }, "Hugging Face is limiting requests. Try again in 55 seconds.", false],
+    [503, { error: "offline" }, "Can't reach Hugging Face. Check your connection.", true],
+  ])("%i %o: the PRD's message on the blue board", async (status, body, message, retry) => {
+    modelAnswer = () => json(body, status);
+    start("?repo=unsloth/Qwen3-32B-GGUF");
+    await waitFor(() => expect(answer().textContent).toBe(`Which model?${message}${retry ? " Try again" : ""}`));
+    expect(document.querySelector("[style*='--color-mask']")?.getAttribute("style")).toContain("#1B3F8B");
   });
 
   test("offline offers Try again, which keeps the chosen file and context", async () => {

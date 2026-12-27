@@ -1,0 +1,98 @@
+import { expect, test, type Page } from "@playwright/test";
+import { blockOutside, standInServer } from "./support.js";
+
+// The whole check by keyboard, with reduced motion [7], then the motion itself.
+
+test.beforeEach(async ({ page }) => blockOutside(page));
+
+const answer = (page: Page) => page.locator("[aria-live]");
+const focusRing = (page: Page) => page.evaluate(() => getComputedStyle(document.activeElement!).outlineWidth);
+
+test("the whole flow works by keyboard", async ({ page }) => {
+  const requests = await standInServer(page);
+  await page.goto("/");
+
+  // The model field starts focused: type, pick with the arrow keys and Enter.
+  const field = page.getByRole("combobox", { name: "Model name on Hugging Face" });
+  await expect(field).toBeFocused();
+  await page.keyboard.type("qwen3");
+  await expect(page.getByRole("option", { name: /Qwen3-32B-GGUF/ })).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(answer(page)).toHaveText("It runs, but slowly.5.8 GB spills into system RAM.");
+  const modelButton = page.getByRole("button", { name: "Qwen3 32B" });
+  await expect(modelButton).toBeFocused();
+  expect(await focusRing(page)).toBe("3px");
+  const afterLoad = requests.length;
+
+  // Quantization: Tab past "All 26 versions" into the radio group, then arrow keys.
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "All 26 versions" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("radio", { name: /^Q4_K_M,/ })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Q2_K, 11.5 GB, fits" })).toBeChecked();
+  await expect(answer(page)).toContainText("Yes, it fits.");
+  expect(await page.evaluate(() => getComputedStyle(document.activeElement!.closest("label")!).outlineWidth)).toBe("3px");
+
+  // Context: Tab to the slider, then End for the longest.
+  await page.keyboard.press("Tab");
+  const slider = page.getByRole("slider", { name: "Context length" });
+  await expect(slider).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(slider).toHaveAttribute("aria-valuetext", /^40K tokens/);
+
+  // Hardware: back to the GPU's name, open the picker, search, Enter.
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("button", { name: "RTX 4060 Ti 16 GB" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("combobox", { name: "Search NVIDIA cards and Apple chips" })).toBeFocused();
+  await page.keyboard.type("4090");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Can the RTX 4090 24 GB run Qwen3 32B?");
+  await expect(page.getByRole("button", { name: "RTX 4090 24 GB" })).toBeFocused();
+
+  // `/` goes back to the model field from anywhere, and Escape returns.
+  await page.keyboard.press("/");
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(modelButton).toBeFocused();
+
+  // Nothing after the model loaded asked the server for anything. [5]
+  expect(requests.slice(afterLoad)).toEqual([]);
+  // With reduced motion nothing moved.
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});
+
+test.describe("motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("a model fills its chips in order, the color spreads, and Slow's chevrons loop", async ({ page }) => {
+    await standInServer(page);
+    await page.goto("/");
+    await page.keyboard.type("qwen3");
+    await expect(page.getByRole("option", { name: /Qwen3-32B-GGUF/ })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(answer(page)).toContainText("It runs, but slowly.");
+    const running = () =>
+      page.evaluate(() => document.getAnimations().map((a) => (a as CSSAnimation).animationName ?? (a.effect as KeyframeEffect).pseudoElement));
+    const names = await running();
+    // 15 chips of VRAM and 6 of RAM, each with its share of the 500 ms.
+    expect(names.filter((n) => n === "chip-fill")).toHaveLength(21);
+    expect(names).toContain("::view-transition-new(root)");
+    expect(names.filter((n) => n === "chevron")).toHaveLength(3);
+    // Half a second later the fill is done; the chevrons keep going.
+    await page.waitForTimeout(700);
+    expect(await running()).toEqual(["chevron", "chevron", "chevron"]);
+  });
+
+  test("reading a header sweeps the chips", async ({ page }) => {
+    await standInServer(page);
+    await page.route("**/api/model*", () => {}); // never answers
+    await page.goto("/?repo=unsloth/Qwen3-32B-GGUF");
+    await expect(answer(page)).toContainText("Reading the model.");
+    expect(await page.evaluate(() => document.getAnimations().map((a) => (a as CSSAnimation).animationName))).toEqual(["sweep"]);
+  });
+});
