@@ -20,7 +20,6 @@ const GPU_GAP = 72;
 const LINK = 112;
 const LINK_LINES = 8;
 const MODULE_PAD = 20;
-const OVERFLOW_GAP = 48;
 const TRACE = 3;
 /** Small screens: an Apple pool wraps under itself, at most this many columns a band. */
 const MAX_BAND_COLUMNS = 6;
@@ -33,9 +32,18 @@ const LABEL_SIZE = 18;
 const MAX_LABEL_SIZE = 30;
 const GPU_NAME_SIZE = 19;
 const MAX_GPU_NAME_SIZE = 24;
+/** The line under the GPU's name, "This computer". At least 12px on screen. */
+const NOTE_SIZE = 14;
+const MIN_NOTE = 12;
 /** A model loads: all its chips fill in this long, one after another. */
 const FILL_MS = 500;
 const CHEVRON_STEP_MS = 400;
+/** How far pins stick out of a package. */
+export const PIN = 12;
+/** A package's pins along a 176 edge; links land on the middle seven. */
+const pinAt = (i: number) => 16 + (i * (GPU - 32)) / (GPU_PINS - 1);
+/** Where the link from the model card lands on the GPU's top edge: pins 1 to 7. */
+export const LINK_PINS = Array.from({ length: 7 }, (_, i) => pinAt(i + 1));
 
 const gridWidth = (columns: number) => Math.max(0, columns * STEP - GAP);
 const rowCenter = (row: number) => GRID_TOP + row * STEP + CHIP / 2;
@@ -51,7 +59,6 @@ type Grid = { x: number; y: number; columns: number; bandStep: number };
 const unwrapped = (x: number, y: number): Grid => ({ x, y, columns: Infinity, bandStep: 0 });
 
 /** Height of `count` chips stacked in one column, at most a full column. */
-const stackHeight = (count: number) => Math.min(ROWS, count) * STEP - GAP;
 
 function chipAt(grid: Grid, i: number): { x: number; y: number } {
   const column = Math.floor(i / ROWS);
@@ -71,12 +78,25 @@ export function limitSpot(chips: number, columnsPerBand: number) {
   return { band, column: band ? full - band * columnsPerBand : full, rest };
 }
 
+/** What the link from the model to the GPU shows: no model yet, one being read, or the verdict. */
+export type LinkStatus = "none" | "reading" | "yes" | "slow" | "no";
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** Parallel lines running along y (`vertical`) or x, from `from` to `to`, one at each of `across`. */
+export type Bus = { vertical: boolean; from: number; to: number; across: number[] };
+
 /**
  * Where each part of the board goes, before any shrinking. `vertical` (small screens) puts an
  * NVIDIA card's RAM under its VRAM, with the link running down and RAM's label under the module,
- * and wraps an Apple pool into bands of at most six columns, balanced.
+ * and wraps an Apple pool into bands of at most six columns, balanced. `gpu` is the GPU chip's box,
+ * for the button laid over it and the wire from the model card.
  */
 export function boardGeometry(hardware: Hardware, layout: BoardLayout, vertical = false) {
+  return { ...memoryGeometry(hardware, layout, vertical), gpu: { x: 0, y: gpuTop, width: GPU, height: GPU } as Box };
+}
+
+function memoryGeometry(hardware: Hardware, layout: BoardLayout, vertical: boolean) {
   const memoryX = GPU + GPU_GAP;
   const [first, second] = layout.regions;
   if (hardware.kind === "apple") {
@@ -87,15 +107,12 @@ export function boardGeometry(hardware: Hardware, layout: BoardLayout, vertical 
     const labelBand = layout.gpuLimitChips === undefined ? -1 : limitSpot(layout.gpuLimitChips, columns).band;
     const bandStep = GRID_HEIGHT + (labelBand >= 0 && labelBand < bands - 1 ? BAND_GAP_WITH_LABEL : BAND_GAP);
     const bottom = GRID_TOP + (bands - 1) * bandStep + GRID_HEIGHT;
-    const overflowY = bottom + 72;
     return {
       kind: "apple",
       memory: { x: memoryX, y: GRID_TOP, columns, bandStep } as Grid,
       firstEnd,
-      // Wide: past the pool, running off the screen. Small: under the last band and its label.
-      overflow: vertical ? { x: memoryX, y: overflowY } : { x: firstEnd + OVERFLOW_GAP, y: GRID_TOP },
       width: firstEnd,
-      height: vertical && layout.overflow.length ? overflowY + stackHeight(layout.overflow.length) + 4 : bottom + 44,
+      height: bottom + 44,
     } as const;
   }
   const vramWidth = gridWidth(first!.columns);
@@ -113,18 +130,16 @@ export function boardGeometry(hardware: Hardware, layout: BoardLayout, vertical 
       module: { x: moduleX, y: GRID_TOP - MODULE_PAD, width: moduleWidth, height: moduleHeight },
       ramLabel: { x: moduleX, y: LABEL_Y },
       link: { vertical: false, from: firstEnd - CHIP / 2, to: moduleX + FRAME, at: GRID_TOP + GRID_HEIGHT / 2 } as LinkLine,
-      overflow: { x: width + OVERFLOW_GAP, y: GRID_TOP },
       width,
       height: GRID_TOP + GRID_HEIGHT + MODULE_PAD + 8,
     } as const;
   }
   // The link drops from the middle of VRAM; the module sits under it, starting at the left edge when
-  // it's wide enough. What doesn't fit goes under RAM's label, where it shows before running off the screen.
+  // it's wide enough.
   const at = memoryX + vramWidth / 2;
   const moduleY = GRID_TOP + GRID_HEIGHT + LINK;
   const moduleX = Math.max(0, at - moduleWidth / 2);
   const labelY = moduleY + moduleHeight + 30;
-  const overflowY = labelY + 36;
   return {
     kind: "nvidia",
     memory,
@@ -132,9 +147,8 @@ export function boardGeometry(hardware: Hardware, layout: BoardLayout, vertical 
     module: { x: moduleX, y: moduleY, width: moduleWidth, height: moduleHeight },
     ramLabel: { x: moduleX, y: labelY },
     link: { vertical: true, from: GRID_TOP + GRID_HEIGHT - CHIP / 2, to: moduleY + FRAME, at } as LinkLine,
-    overflow: { x: moduleX + MODULE_PAD, y: overflowY },
     width: Math.max(firstEnd, moduleX + moduleWidth),
-    height: layout.overflow.length ? overflowY + stackHeight(layout.overflow.length) + 4 : labelY + 10,
+    height: labelY + 10,
   } as const;
 }
 
@@ -159,6 +173,8 @@ export type BoardProps = {
    * `data-ram-label`, for that one to measure and cover.
    */
   ramEditable?: boolean;
+  /** Under the GPU's name, such as "This computer". */
+  gpuNote?: string;
 };
 
 /** Labels' size in board units: shrunk boards keep their text readable, up to the room the labels have. */
@@ -173,7 +189,18 @@ type Order = { rank: number; total: number; last: boolean };
  * The circuit board, read left to right: the GPU, its memory, the link, system RAM,
  * then whatever has nowhere to go, running off the screen.
  */
-export function Board({ hardware, layout, state, label, scale, vertical = false, fillIn = false, sweep = false, ramEditable = false }: BoardProps) {
+export function Board({
+  hardware,
+  layout,
+  state,
+  label,
+  scale,
+  vertical = false,
+  fillIn = false,
+  sweep = false,
+  ramEditable = false,
+  gpuNote,
+}: BoardProps) {
   const hatch = useId();
   const chipsClip = useId();
   const sheen = useId();
@@ -182,9 +209,10 @@ export function Board({ hardware, layout, state, label, scale, vertical = false,
   const memoryEnd = geometry.firstEnd;
   const labelSize = labelSizeFor(scale);
   const nameSize = Math.min(MAX_GPU_NAME_SIZE, Math.max(GPU_NAME_SIZE, MIN_TEXT / scale));
+  const noteSize = Math.max(NOTE_SIZE, MIN_NOTE / scale);
 
-  // Chips fill VRAM (or the pool) first, then RAM, then what doesn't fit: count them in that order.
-  const groups = [...layout.regions.map((region) => region.chips), layout.overflow];
+  // Chips fill VRAM (or the pool) first, then RAM: count them in that order.
+  const groups = layout.regions.map((region) => region.chips);
   const filled = groups.map((chips) => chips.filter(isFilled).length);
   const total = filled.reduce((a, b) => a + b, 0);
   const orders = groups.map((chips, g) => {
@@ -195,7 +223,6 @@ export function Board({ hardware, layout, state, label, scale, vertical = false,
         : undefined;
   });
   const ram = geometry.kind === "nvidia" ? unwrapped(geometry.module.x + MODULE_PAD, geometry.module.y + MODULE_PAD) : undefined;
-  const overflow = unwrapped(geometry.overflow.x, geometry.overflow.y);
   const chipGrids = [{ grid: geometry.memory, count: first!.chips.length }];
   if (ram) chipGrids.push({ grid: ram, count: second!.chips.length });
 
@@ -253,7 +280,8 @@ export function Board({ hardware, layout, state, label, scale, vertical = false,
         </Label>
       )}
 
-      <Gpu name={hardware.name} size={nameSize} />
+      {/* A small screen's GPU chip has room for its name only. */}
+      <Gpu name={hardware.name} size={nameSize} noteSize={noteSize} note={vertical ? undefined : gpuNote} />
       <Chips grid={geometry.memory} chips={first!.chips} hatch={hatch} order={orders[0]!} fillIn={fillIn} />
 
       {hardware.kind === "apple" && layout.gpuLimitChips !== undefined && (
@@ -265,16 +293,6 @@ export function Board({ hardware, layout, state, label, scale, vertical = false,
           text={`GPU limit, ${formatMemory(hardware.gpuLimit)} GB${hardware.source === "picked" ? " (estimated)" : ""}`}
         />
       )}
-
-      {layout.overflow.map((fill, i) => (
-        <OverflowChip
-          key={i}
-          {...chipAt(overflow, i)}
-          fill={fill}
-          order={orders[groups.length - 1]!(i)}
-          fillIn={fillIn}
-        />
-      ))}
 
       {sweep && (
         <g clipPath={`url(#${chipsClip})`} aria-hidden className="pointer-events-none">
@@ -301,23 +319,129 @@ function Label({ x, y, size, children, ram, hidden }: LabelProps) {
   );
 }
 
-function Gpu({ name, size }: { name: string; size: number }) {
-  const pins = Array.from({ length: GPU_PINS }, (_, i) => 16 + (i * (GPU - 32)) / (GPU_PINS - 1));
+type GpuProps = { name: string; size: number; noteSize: number; note?: string };
+
+/**
+ * The GPU: a 176 package with metal pins top and bottom, its name, and a small chevron, since
+ * clicking it opens the hardware picker.
+ */
+function Gpu({ name, size, noteSize, note }: GpuProps) {
+  const pins = Array.from({ length: GPU_PINS }, (_, i) => pinAt(i));
   return (
     <g transform={`translate(0 ${gpuTop})`}>
       {pins.map((x) => (
         <g key={x} className="fill-metal">
-          <rect x={x - 3} y={-12} width={6} height={14} />
-          <rect x={x - 3} y={GPU - 2} width={6} height={14} />
+          <rect x={x - 3} y={-PIN} width={6} height={PIN + 2} />
+          <rect x={x - 3} y={GPU - 2} width={6} height={PIN + 2} />
         </g>
       ))}
-      <rect width={GPU} height={GPU} rx={8} className="fill-chip" />
+      <rect width={GPU} height={GPU} rx={8} className="fill-chip" data-gpu />
       <rect x={12} y={12} width={GPU - 24} height={GPU - 24} rx={4} fill="none" strokeWidth={2} className="stroke-well" />
       <foreignObject x={12} y={12} width={GPU - 24} height={GPU - 24}>
-        <div style={{ fontSize: size }} className="flex h-full items-center justify-center px-3 text-center leading-tight font-bold text-white">
-          {name}
+        <div style={{ fontSize: size }} className="flex h-full flex-col items-center justify-center px-3 text-center leading-tight text-white">
+          <span className="font-bold">{name}</span>
+          {note && (
+            <span style={{ fontSize: noteSize }} className="mt-1 font-medium text-white/70">
+              {note}
+            </span>
+          )}
+          <PickHint />
         </div>
       </foreignObject>
+    </g>
+  );
+}
+
+/** A small chevron under the GPU's name: clicking the chip opens a list. */
+function PickHint() {
+  return (
+    <svg viewBox="0 0 14 8" aria-hidden className="mt-2 h-[0.4em] w-[0.7em] shrink-0 overflow-visible fill-none stroke-white/60" strokeWidth={2.2}>
+      <path d="M1 1 7 7 13 1" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const FLOW = { yes: "0.8s", slow: "3.6s" };
+
+/**
+ * The link from the model card down to the GPU, which shows the verdict. No model yet: faint dashes, which
+ * march toward the GPU while a header is read. Yes: the lines draw in, and signals run along them.
+ * Slow: thicker lines, and the signals crawl. No: the two halves meet, then snap apart, leaving a
+ * torn gap. Each verdict replays its motion when it arrives.
+ */
+export function ModelLink({ vertical, from, to, across, status }: Bus & { status: LinkStatus }) {
+  const line = (a: number, start: number, end: number) =>
+    vertical ? { x1: a, x2: a, y1: start, y2: end } : { x1: start, x2: end, y1: a, y2: a };
+
+  if (status === "none" || status === "reading") {
+    return (
+      <g key={status} data-link={status} strokeWidth={2.5} strokeDasharray="6 8" className="stroke-silk opacity-45">
+        {across.map((a) => (
+          <line key={a} {...line(a, from, to)} className={status === "reading" ? "motion-safe:animate-link-march" : undefined} />
+        ))}
+      </g>
+    );
+  }
+
+  if (status === "no") {
+    const gap = Math.min(36, (to - from) * 0.4);
+    const middle = (from + to) / 2;
+    // Torn ends: each line breaks a little nearer one side or the other.
+    const tear = (i: number) => [5, -3, 1, -5, 4, -2, 3][i % 7]!;
+    const half = (side: -1 | 1) => {
+      const snap = `${(-side * gap) / 2}px`;
+      return (
+        <g
+          style={{ "--snap-x": vertical ? "0px" : snap, "--snap-y": vertical ? snap : "0px" } as React.CSSProperties}
+          className="transform-fill motion-safe:animate-link-snap"
+        >
+          {across.map((a, i) => {
+            const end = middle + side * (gap / 2) + tear(i);
+            const [x, y] = vertical ? [a, end] : [end, a];
+            return (
+              <g key={a}>
+                <line {...line(a, side < 0 ? from : to, end)} strokeWidth={TRACE} className="stroke-metal" />
+                <circle cx={x} cy={y} r={3.5} className="fill-metal" />
+              </g>
+            );
+          })}
+        </g>
+      );
+    };
+    return (
+      <g key={status} data-link={status}>
+        {half(-1)}
+        {half(1)}
+      </g>
+    );
+  }
+
+  const slow = status === "slow";
+  return (
+    <g key={status} data-link={status}>
+      <g strokeWidth={slow ? 5 : TRACE} className="stroke-metal">
+        {across.map((a, i) => (
+          <line
+            key={a}
+            {...line(a, from, to)}
+            pathLength={1}
+            strokeDasharray={1}
+            style={{ animationDelay: `${i * 30}ms` }}
+            className="motion-safe:animate-link-draw"
+          />
+        ))}
+      </g>
+      {/* The signals start once the lines are drawn. Standing still they'd read as a broken line: none without motion. */}
+      <g strokeWidth={slow ? 3 : 2.5} strokeDasharray="8 34" strokeLinecap="round" className="stroke-silk motion-reduce:hidden motion-safe:animate-link-late">
+        {across.map((a, i) => (
+          <line
+            key={a}
+            {...line(a, from, to)}
+            style={{ animationDuration: FLOW[status], animationDelay: `${-i * 110}ms` }}
+            className="motion-safe:animate-link-flow"
+          />
+        ))}
+      </g>
     </g>
   );
 }
@@ -377,26 +501,14 @@ function Chips({ grid, chips, hatch, order, fillIn }: { grid: Grid; chips: ChipF
   return chips.map((fill, i) => <Chip key={i} {...chipAt(grid, i)} fill={fill} hatch={hatch} order={order(i)} fillIn={fillIn} />);
 }
 
-/** Memory with nowhere to go: a dashed outline holding what doesn't fit. */
-function OverflowChip({ x, y, fill, order, fillIn }: Omit<ChipProps, "hatch">) {
-  return (
-    <g transform={`translate(${x} ${y})`} data-chip data-last-filled={order?.last || undefined}>
-      {/* Its inside is empty: this catches the pointer there, for the chip's tooltip. */}
-      <rect width={CHIP} height={CHIP} fill="transparent" />
-      <rect x={1} y={1} width={CHIP - 2} height={CHIP - 2} rx={5} fill="none" strokeWidth={2} strokeDasharray="7 5" className="stroke-silk" />
-      <FillIn order={order} active={fillIn}>
-        <rect x={FRAME} y={FRAME} width={WELL} height={WELL * fill.weights} className="fill-weights" />
-        <rect x={FRAME} y={FRAME + WELL * fill.weights} width={WELL} height={WELL * fill.context} className="fill-context" />
-      </FillIn>
-    </g>
-  );
-}
-
-/** Board traces: 3px, 45-degree bends, behind the chips and never under text. */
+/**
+ * Board traces: 3px, 45-degree bends, behind the chips and never under text. The GPU's top pins are
+ * left to the link from the model card.
+ */
 function Traces({ memoryEnd }: { memoryEnd: number }) {
   const end = memoryEnd - CHIP / 2;
-  const pinX = (i: number) => 16 + (i * (GPU - 32)) / (GPU_PINS - 1);
-  const top = gpuTop - 12;
+  const pinX = pinAt;
+  const top = gpuTop - PIN;
   const bottom = gpuTop + GPU + 12;
   const last = pinX(GPU_PINS - 1);
   const paths = [
@@ -406,14 +518,10 @@ function Traces({ memoryEnd }: { memoryEnd: number }) {
     `M ${GPU} ${rowCenter(2)} H ${end}`,
     `M ${last} ${bottom} V ${rowCenter(3) - 12} L ${last + 12} ${rowCenter(3)} H ${end}`,
     // Short traces from other pins to vias, as on a real board.
-    `M ${pinX(2)} ${top} V ${GRID_TOP + 14} L ${pinX(2) + 24} ${GRID_TOP - 10} H ${pinX(2) + 68}`,
-    `M ${pinX(4)} ${top} V ${GRID_TOP + 36} L ${pinX(4) + 16} ${GRID_TOP + 20} H ${GPU + 28}`,
     `M ${pinX(2)} ${bottom} V ${GRID_TOP + GRID_HEIGHT - 14} L ${pinX(2) + 24} ${GRID_TOP + GRID_HEIGHT + 10} H ${pinX(2) + 68}`,
     `M ${pinX(4)} ${bottom} V ${GRID_TOP + GRID_HEIGHT - 36} L ${pinX(4) + 16} ${GRID_TOP + GRID_HEIGHT - 20} H ${GPU + 28}`,
   ];
   const vias: [number, number][] = [
-    [pinX(2) + 68, GRID_TOP - 10],
-    [GPU + 28, GRID_TOP + 20],
     [pinX(2) + 68, GRID_TOP + GRID_HEIGHT + 10],
     [GPU + 28, GRID_TOP + GRID_HEIGHT - 20],
   ];

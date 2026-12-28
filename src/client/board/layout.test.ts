@@ -58,7 +58,6 @@ describe("fill", () => {
     expect(total(vram!.chips, "context")).toBe(0);
     expect(total(ram!.chips, "weights")).toBeCloseTo(QWEN_Q4 / GiB - 15);
     expect(total(ram!.chips, "context")).toBeCloseTo(QWEN_8K / GiB);
-    expect(layout.overflow).toEqual([]);
     expect(layout.lastFilled).toEqual({ region: 1, chip: 5 }); // 5.75 GB into RAM
   });
 
@@ -69,17 +68,18 @@ describe("fill", () => {
     expect(chip.weights + chip.context).toBeCloseTo(1);
   });
 
-  test("what doesn't fit continues past the board", () => {
-    const layout = boardLayout(rtx4060Ti, 49949822112, 3039318016);
-    expect(layout.overflow).toHaveLength(7); // 6.3 GB short
-    expect(total(layout.overflow, "weights") + total(layout.overflow, "context")).toBeCloseTo((49949822112 + 3039318016) / GiB - 43);
-    expect(layout.lastFilled).toEqual({ region: 2, chip: 6 });
+  test("what doesn't fit isn't laid out: the board fills up to the memory kept free", () => {
+    const layout = boardLayout(rtx4060Ti, 49949822112, 3039318016); // 6.3 GB short
+    const [vram, ram] = layout.regions;
+    expect(layout.regions).toHaveLength(2);
+    expect(total(vram!.chips, "weights") + total(vram!.chips, "context")).toBeCloseTo(15);
+    expect(total(ram!.chips, "weights") + total(ram!.chips, "context")).toBeCloseTo(28);
+    expect(layout.lastFilled).toEqual({ region: 1, chip: 27 });
   });
 
   test("an empty board has nothing filled", () => {
     const layout = boardLayout(rtx4060Ti);
     expect(layout.lastFilled).toBeUndefined();
-    expect(layout.overflow).toEqual([]);
   });
 });
 

@@ -44,13 +44,11 @@ describe("small screens", () => {
     expect(geometry.kind === "apple" && geometry.memory.bandStep).toBe(300 + 56);
   });
 
-  test("what doesn't fit goes under the pool, and the board is only as tall as it needs", () => {
-    const layout = boardLayout(m4Pro, 19762150048, 2519486464);
-    expect(layout.overflow).toHaveLength(2);
-    const geometry = boardGeometry(m4Pro, layout, true);
-    expect(geometry.overflow.x).toBe(176 + 72);
-    expect(geometry.overflow.y).toBeGreaterThan(60 + 300 + 28 + 300);
-    expect(geometry.height).toBe(geometry.overflow.y + 2 * 78 - 12 + 4);
+  test("what doesn't fit isn't drawn: the board keeps the size it has empty", () => {
+    const full = boardLayout(m4Pro, 19762150048, 2519486464);
+    for (const vertical of [false, true]) {
+      expect(boardGeometry(m4Pro, full, vertical)).toEqual(boardGeometry(m4Pro, boardLayout(m4Pro), vertical));
+    }
   });
 });
 

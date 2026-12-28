@@ -35,6 +35,63 @@
   --animate-sweep: sweep 1.6s ease-in-out infinite;
   --animate-dots: dots 1.6s step-end infinite;
   --animate-pop: pop 160ms ease-out;
+  /*
+   * The wire from the model card to the GPU chip: it draws in, then signals run along it. Filled
+   * backwards only: once over, each ends where the wire's own style already is.
+   */
+  --animate-link-draw: link-draw 450ms ease-out backwards;
+  --animate-link-flow: link-flow 0.8s linear infinite;
+  --animate-link-march: link-march 0.7s linear infinite;
+  --animate-link-snap: link-snap 900ms ease-out backwards;
+  --animate-link-late: link-late 480ms step-end backwards;
+
+  /* Hidden until the lines have drawn in, then shown at once. */
+  @keyframes link-late {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Lines with pathLength 1 and a dash as long as the line: it grows from the model to the GPU. */
+  @keyframes link-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+  /* Signals along the link, one dash pattern (8 on, 34 off) a loop: fast on Yes, crawling on Slow. */
+  @keyframes link-flow {
+    from {
+      stroke-dashoffset: 0;
+    }
+    to {
+      stroke-dashoffset: -42;
+    }
+  }
+  /* Reading a header: the unconnected link's dashes (6 on, 8 off) march toward the GPU. */
+  @keyframes link-march {
+    from {
+      stroke-dashoffset: 0;
+    }
+    to {
+      stroke-dashoffset: -14;
+    }
+  }
+  /* No: the two halves meet, hold, then spring apart and leave a gap. --snap-x and --snap-y close it. */
+  @keyframes link-snap {
+    0%,
+    40% {
+      transform: translate(var(--snap-x), var(--snap-y));
+    }
+    58% {
+      transform: translate(calc(var(--snap-x) * -0.35), calc(var(--snap-y) * -0.35));
+    }
+    78% {
+      transform: translate(calc(var(--snap-x) * 0.1), calc(var(--snap-y) * 0.1));
+    }
+    100% {
+      transform: none;
+    }
+  }
 
   /* A model loads: each chip fills top to bottom, one after another. */
   @keyframes chip-fill {

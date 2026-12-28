@@ -1,8 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState, type Dispatch } from "react";
+import { useEffect, useId, useMemo, useState, type Dispatch } from "react";
 import type { GpuOption, Hardware, HardwareInfo } from "../../shared/types.js";
-import { formatMemory, hardwareLabel } from "../copy.js";
+import { formatMemory } from "../copy.js";
 import { thisComputer, type Action, type HardwareChoice } from "../state.js";
-import { focusSoon, useDismiss } from "./useDismiss.js";
 
 type Row = { id: string; section: string; name: string; memory: number; search: string; choice: HardwareChoice };
 
@@ -40,54 +39,27 @@ function sameChoice(a: HardwareChoice, b: HardwareChoice): boolean {
   return b.kind === "picked" && a.name === b.name && a.memory === b.memory;
 }
 
-type PickerProps = {
+export type PickerProps = {
   info: HardwareInfo;
   gpus?: GpuOption[];
   choice: HardwareChoice;
   dispatch: Dispatch<Action>;
 };
 
-/** The hardware's place in the question: a button that opens the picker below it. */
-export function GpuField({ hardware, ...picker }: PickerProps & { hardware: Hardware }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-
-  function close(refocus: boolean) {
-    setOpen(false);
-    if (refocus) focusSoon(button);
-  }
-
-  useDismiss(box, open, () => close(false));
-
-  return (
-    <span ref={box} className="relative inline-block max-wide:static">
-      <button
-        ref={button}
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="cursor-pointer rounded-sm font-bold underline decoration-dotted decoration-2 underline-offset-[6px] hover:decoration-solid focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-silk"
-      >
-        {hardwareLabel(hardware)}
-      </button>
-      {open && (
-        <HardwarePicker
-          {...picker}
-          onDone={() => close(true)}
-          className="absolute top-full left-0 z-30 mt-3 max-h-[min(560px,70vh)] w-[480px] max-w-[calc(100vw-2rem)] shadow-2xl max-wide:inset-x-0 max-wide:w-auto max-wide:max-w-none"
-        />
-      )}
-    </span>
-  );
-}
-
 /**
- * Search, this computer's cards, and every NVIDIA card and Apple chip. Floats under the hardware's
- * name, or sits in the board's place when no GPU was found. System RAM is edited on the board.
+ * Search, this computer's cards, and every NVIDIA card and Apple chip. It fills the pop-up the GPU
+ * chip opens (`inDialog`: the `PickerDialog` names it and closes it on Escape), or sits in the board's
+ * place when no GPU was found. System RAM is edited on the board.
  */
-export function HardwarePicker({ info, gpus, choice, dispatch, onDone, className = "" }: PickerProps & { onDone?: () => void; className?: string }) {
+export function HardwarePicker({
+  info,
+  gpus,
+  choice,
+  dispatch,
+  onDone,
+  inDialog = false,
+  className = "",
+}: PickerProps & { onDone?: () => void; inDialog?: boolean; className?: string }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const listId = useId();
@@ -122,10 +94,10 @@ export function HardwarePicker({ info, gpus, choice, dispatch, onDone, className
 
   return (
     <div
-      role="dialog"
-      aria-label="Pick the hardware"
+      role={inDialog ? undefined : "dialog"}
+      aria-label={inDialog ? undefined : "Pick the hardware"}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || !onDone) return;
+        if (event.key !== "Escape" || !onDone || inDialog) return;
         event.preventDefault();
         onDone();
       }}

@@ -69,16 +69,24 @@ function start(search = "") {
   render(<App />);
 }
 
-const answer = () => screen.getByRole("heading", { level: 1 }).nextElementSibling as HTMLElement;
+const answer = () => document.querySelector("[aria-live]") as HTMLElement;
+/** The page's heading, for screen readers: the question the board answers. */
+const question = () => screen.getByRole("heading", { level: 1 }).textContent;
 /** The warning or error dialog, once it's open. */
 const alertDialog = () => screen.findByRole("alertdialog");
+
+/** Clicks the model card and waits for the search field in the pop-up it opens. */
+async function openModelSearch(user: ReturnType<typeof userEvent.setup>, card = "Choose LLM model") {
+  await user.click(await screen.findByRole("button", { name: card }));
+  const field = (await screen.findByRole("combobox", { name: "Model name on Hugging Face" })) as HTMLInputElement;
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  return field;
+}
 
 async function pickQwen() {
   const user = userEvent.setup();
   start();
-  const field = await screen.findByRole("combobox", { name: "Model name on Hugging Face" });
-  await waitFor(() => expect(document.activeElement).toBe(field));
-  await user.type(field, "qwen3");
+  await user.type(await openModelSearch(user), "qwen3");
   await screen.findByRole("option", { name: /Qwen3-32B-GGUF/ });
   await user.keyboard("{Enter}");
   await waitFor(() => expect(answer().textContent).toContain("It runs, but slowly."));
@@ -86,15 +94,28 @@ async function pickQwen() {
 }
 
 describe("a check", () => {
+  test("nothing opens by itself: the model card waits for a click", async () => {
+    start();
+    await screen.findByRole("button", { name: "Choose LLM model" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(question()).toBe("Can my RTX 4060 Ti 16 GB run a model?");
+    expect(answer().textContent).toBe("");
+  });
+
   test("picking a model gives the verdict at Q4_K_M and 8K, and the URL keeps it", async () => {
     await pickQwen();
     expect(answer().textContent).toContain("5.8 GB spills into system RAM.");
+    expect(question()).toBe("Can my RTX 4060 Ti 16 GB run Qwen3 32B?");
+    // The pop-up closed, and focus is back on the card, which shows the model.
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Model: Qwen3 32B" })));
     expect((screen.getByRole("radio", { name: "Q4_K_M, 18.4 GB, slow" }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByRole("slider", { name: "Context length" }).getAttribute("aria-valuetext")).toBe("8K tokens, 2.3 GB, slow");
     expect(location.search).toBe("?repo=unsloth/Qwen3-32B-GGUF&file=Q4_K_M&ctx=8K");
   });
 
-  test("changing hardware, quantization or context sends no request [5]", async () => {
+  // Hardware too, through the GPU chip on the board: e2e/flow.spec.ts, since the board needs a real layout.
+  test("changing quantization or context sends no request [5]", async () => {
     const user = await pickQwen();
     const before = requests.length;
 
@@ -108,21 +129,14 @@ describe("a check", () => {
     await user.click(screen.getByRole("button", { name: "All 26 versions" }));
     await user.click(screen.getByRole("radio", { name: /^IQ4_XS,/ }));
 
-    await user.click(screen.getByRole("button", { name: "RTX 4060 Ti 16 GB" }));
-    const gpuSearch = screen.getByRole("combobox", { name: "Search NVIDIA cards and Apple chips" });
-    await waitFor(() => expect(document.activeElement).toBe(gpuSearch));
-    await user.type(gpuSearch, "4090");
-    await user.keyboard("{Enter}");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Can the RTX 4090 24 GB run Qwen3 32B?");
-
-
     expect(requests.slice(before)).toEqual([]);
   });
 
   test("a bookmark restores the check: RTX 4090 with 64 GB at 32K is slow by 3.8 GB", async () => {
     start("?gpu=RTX%204090&mem=24&ram=64&repo=unsloth/Qwen3-32B-GGUF&file=Q4_K_M&ctx=32K");
     await waitFor(() => expect(answer().textContent).toBe("It runs, but slowly.3.8 GB spills into system RAM."));
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Can the RTX 4090 24 GB run Qwen3 32B?");
+    expect(question()).toBe("Can the RTX 4090 24 GB run Qwen3 32B?");
+    expect(screen.getByRole("button", { name: "Model: Qwen3 32B" }).textContent).toBe("ModelQwen3 32Bunsloth");
   });
 });
 
@@ -130,54 +144,52 @@ describe("model search", () => {
   test("results show owner/name and downloads, and gated repos say Login needed", async () => {
     const user = userEvent.setup();
     start();
-    await user.type(await screen.findByRole("combobox", { name: "Model name on Hugging Face" }), "gemma");
+    await user.type(await openModelSearch(user), "gemma");
     const option = await screen.findByRole("option", { name: /gemma-3-27b/ });
     expect(option.textContent).toBe("google/gemma-3-27b-it-qat-q4_0-ggufLogin needed45K downloads");
   });
 
-  test("waits for 2 characters", async () => {
+  test("lists nothing before 2 characters", async () => {
     const user = userEvent.setup();
     start();
-    await user.type(await screen.findByRole("combobox", { name: "Model name on Hugging Face" }), "q");
+    const field = await openModelSearch(user);
+    expect(field.value).toBe("");
+    screen.getByText("Search Hugging Face by name.", { selector: "dialog p" });
+    await user.type(field, "q");
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(requests).not.toContain("/api/search");
+    expect(screen.queryByRole("option")).toBeNull();
   });
 
-  test("/ focuses the field, and Escape goes back to the model's name", async () => {
+  test("clicking the card keeps the model's name in the field, cursor at the end, and lists results", async () => {
     const user = await pickQwen();
-    const name = screen.getByRole("button", { name: "Qwen3 32B" });
-    await waitFor(() => expect(document.activeElement).toBe(name));
-    act(() => name.blur());
-    await user.keyboard("/");
-    const field = screen.getByRole("combobox", { name: "Model name on Hugging Face" });
-    await waitFor(() => expect(document.activeElement).toBe(field));
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Qwen3 32B" })));
-  });
-
-  test("clicking the model's name keeps it in the field, cursor at the end, and opens the results", async () => {
-    const user = await pickQwen();
-    await user.click(screen.getByRole("button", { name: "Qwen3 32B" }));
-    const field = screen.getByRole("combobox", { name: "Model name on Hugging Face" }) as HTMLInputElement;
-    await waitFor(() => expect(document.activeElement).toBe(field));
+    const card = screen.getByRole("button", { name: "Model: Qwen3 32B" });
+    const field = await openModelSearch(user, "Model: Qwen3 32B");
     expect(field.value).toBe("Qwen3 32B");
     expect([field.selectionStart, field.selectionEnd]).toEqual([9, 9]);
     await screen.findByRole("option", { name: /Qwen3-32B-GGUF/ });
-    expect(field.getAttribute("aria-expanded")).toBe("true");
-    // Escape goes back to the name; / opens it again with the name selected, so typing replaces it.
-    await user.keyboard("{Escape}{Escape}");
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Qwen3 32B" })));
+    // Escape closes it, and focus goes back to the card.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("combobox")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(card));
+  });
+
+  test("/ opens it from anywhere with the name selected, so typing replaces it", async () => {
+    const user = await pickQwen();
     act(() => (document.activeElement as HTMLElement).blur());
     await user.keyboard("/");
-    const again = screen.getByRole("combobox", { name: "Model name on Hugging Face" }) as HTMLInputElement;
-    await waitFor(() => expect(document.activeElement).toBe(again));
-    expect([again.value, again.selectionStart, again.selectionEnd]).toEqual(["Qwen3 32B", 0, 9]);
+    const field = (await screen.findByRole("combobox", { name: "Model name on Hugging Face" })) as HTMLInputElement;
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Qwen3 32B", 0, 9]);
+    // Typing `/` in the field is just a slash.
+    await user.keyboard("a/b");
+    expect(field.value).toBe("a/b");
   });
 
   test("no results says so", async () => {
     const user = userEvent.setup();
     start();
-    await user.type(await screen.findByRole("combobox", { name: "Model name on Hugging Face" }), "zzz");
+    await user.type(await openModelSearch(user), "zzz");
     await screen.findByText('No GGUF models match "zzz". Try a shorter name.');
   });
 
@@ -196,7 +208,7 @@ describe("model search", () => {
     const buttons = within(dialog).getAllByRole("button").map((b) => b.textContent);
     expect(buttons).toEqual(retry ? ["Close", "Try again"] : ["OK"]);
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: retry ? "Try again" : "OK" }));
-    expect(answer().textContent).toBe("Which model?Search Hugging Face by name.");
+    expect(answer().textContent).toBe("");
     expect(document.querySelector("[style*='--color-mask']")?.getAttribute("style")).toContain("#1B3F8B");
     // Closed, it stays closed.
     fireEvent.click(within(dialog).getByRole("button", { name: retry ? "Close" : "OK" }));
@@ -218,13 +230,7 @@ describe("model search", () => {
 });
 
 describe("hardware", () => {
-  // System RAM is edited on the board, which needs a real layout: e2e/flow.spec.ts tests it.
-  test("the GPU picker has no RAM field", async () => {
-    const user = await pickQwen();
-    await user.click(screen.getByRole("button", { name: "RTX 4060 Ti 16 GB" }));
-    expect(within(screen.getByRole("dialog", { name: "Pick the hardware" })).queryByRole("spinbutton")).toBeNull();
-  });
-
+  // The GPU chip's picker and System RAM are on the board, which needs a real layout: e2e/flow.spec.ts tests them.
   test("Yes on the detected card, but other apps hold the VRAM it needs", async () => {
     hardware = { ...desktop, detected: { ...desktop.detected!, vramUsed: 12 * GiB } as HardwareInfo["detected"] };
     start("?repo=bartowski/Meta-Llama-3.1-8B-Instruct-GGUF");
@@ -241,7 +247,7 @@ describe("hardware", () => {
 
   test("hardware is read again when the window regains focus", async () => {
     start();
-    await screen.findByRole("combobox", { name: "Model name on Hugging Face" });
+    await screen.findByRole("button", { name: "Choose LLM model" });
     const count = () => requests.filter((r) => r === "/api/hardware").length;
     expect(count()).toBe(1);
     act(() => void window.dispatchEvent(new Event("focus")));
@@ -252,6 +258,7 @@ describe("hardware", () => {
     hardware = { detected: null, others: [], ram: 32 * GiB };
     start();
     await screen.findByRole("dialog", { name: "Pick the hardware" });
+    expect(question()).toBe("Can a GPU run a model?");
     const dialog = await alertDialog();
     expect(dialog.textContent).toBe("No GPU foundNo NVIDIA card or Apple Silicon chip found. Pick the hardware to check.OK");
     // OK puts focus back in the picker's search.
@@ -262,6 +269,7 @@ describe("hardware", () => {
     await user.type(search, "m4 pro 48");
     expect(within(screen.getByRole("listbox", { name: "Hardware" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["M4 Pro48 GB"]);
     await user.keyboard("{Enter}");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Can the M4 Pro 48 GB run ?");
+    expect(question()).toBe("Can the M4 Pro 48 GB run a model?");
+    expect(location.search).toBe("?gpu=M4%20Pro&mem=48");
   });
 });

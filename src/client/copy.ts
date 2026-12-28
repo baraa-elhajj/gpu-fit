@@ -13,10 +13,24 @@ export function hardwareLabel(hardware: Hardware): string {
   return `${hardware.name} ${formatMemory(hardware.kind === "nvidia" ? hardware.vram : hardware.ram)} GB`;
 }
 
-/** The answer and the line under it, from the PRD's text table. */
+/**
+ * The page's heading, for screen readers only: the board and the model card show the rest.
+ * "my" for detected hardware, "the" for picked.
+ */
+export function questionText(hardware: Hardware | undefined, model: string | undefined): string {
+  const gpu = hardware ? `${hardware.source === "detected" ? "my" : "the"} ${hardwareLabel(hardware)}` : "a GPU";
+  return `Can ${gpu} run ${model ?? "a model"}?`;
+}
+
+export const CHOOSE_MODEL = "Choose LLM model";
+
+/** The pop-ups' titles: the GPU chip's and the model card's. */
+export const PICKER_TITLES = { hardware: "Pick the hardware", model: "Pick a model" } as const;
+
+/** The answer and the line under it, from the PRD's text table. None before a model is picked. */
 export function answerText(hardware: Hardware | undefined, result: Verdict | "idle" | "reading"): { answer: string; detail: string } {
-  if (result === "idle") return { answer: "Which model?", detail: "Search Hugging Face by name." };
-  // Screen adds the dots after it, appearing one by one.
+  if (result === "idle") return { answer: "", detail: "" };
+  // Screen shows it small, next to the model card, with the dots after it appearing one by one.
   if (result === "reading") return { answer: "Reading the model", detail: "" };
   const apple = hardware?.kind === "apple";
   switch (result.answer) {

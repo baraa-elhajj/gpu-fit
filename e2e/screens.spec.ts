@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { blockOutside } from "./support.js";
+import { blockOutside, standInServer } from "./support.js";
 import { textProblems } from "./text-check.js";
 
 // Every screen state from the dev fixtures at the PRD's two sizes: no clipped or overlapping text.
@@ -35,6 +35,23 @@ for (const viewport of SIZES) {
         await expect(page.locator("main")).toBeVisible();
         if (fixture !== "no-gpu") await expect(page.getByRole("img")).toBeVisible();
         await page.screenshot({ path: `test-results/screens/${fixture}-${viewport.width}x${viewport.height}.png`, fullPage: true });
+        expect(await page.evaluate(textProblems)).toEqual([]);
+      });
+    }
+
+    // The GPU chip's and the model card's pop-ups, over the page.
+    for (const [button, dialog, file] of [
+      [/^GPU: /, "Pick the hardware", "gpu-pop-up"],
+      [/^Model: /, "Pick a model", "model-pop-up"],
+    ] as const) {
+      test(file, async ({ page }) => {
+        await standInServer(page);
+        await page.goto("/?fixture=nvidia-slow");
+        await page.evaluate(() => document.fonts.ready);
+        await page.getByRole("button", { name: button }).click();
+        await expect(page.getByRole("dialog", { name: dialog })).toBeVisible();
+        await expect(page.getByRole("option").first()).toBeVisible();
+        await page.screenshot({ path: `test-results/screens/${file}-${viewport.width}x${viewport.height}.png` });
         expect(await page.evaluate(textProblems)).toEqual([]);
       });
     }

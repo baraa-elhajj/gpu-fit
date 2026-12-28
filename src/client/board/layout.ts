@@ -21,13 +21,11 @@ export type Region = {
 export type BoardLayout = {
   /** Bytes per chip. Every chip on screen stands for the same amount. */
   unit: number;
-  /** NVIDIA: VRAM, then system RAM. Apple: one unified pool. */
+  /** NVIDIA: VRAM, then system RAM. Apple: one unified pool. What has nowhere to go isn't drawn. */
   regions: Region[];
-  /** What has nowhere to go, drawn as dashed chips past the board. */
-  overflow: ChipFill[];
   /** Apple: where the GPU limit line goes, in chips from the start of the pool. */
   gpuLimitChips?: number;
-  /** The last chip holding anything, where a new verdict color starts spreading. Region `regions.length` is the overflow. */
+  /** The last chip holding anything, where a new verdict color starts spreading. */
   lastFilled?: { region: number; chip: number };
 };
 
@@ -56,14 +54,7 @@ export function boardLayout(hardware: Hardware, weights = 0, context = 0): Board
     return { kind, bytes, chips, columns: Math.ceil(chips.length / ROWS) };
   });
 
-  const overflow = chipRanges(Math.max(0, need - start), unit).map(([from, to]) => ({
-    weights: overlap(from, to, 0, weights - start) / unit,
-    context: overlap(from, to, weights - start, need - start) / unit,
-    reserved: 0,
-    capacity: (to - from) / unit,
-  }));
-
-  const layout: BoardLayout = { unit, regions, overflow, lastFilled: lastFilled([...regions.map((r) => r.chips), overflow]) };
+  const layout: BoardLayout = { unit, regions, lastFilled: lastFilled(regions.map((r) => r.chips)) };
   if (hardware.kind === "apple") layout.gpuLimitChips = Math.min(hardware.gpuLimit, hardware.ram) / unit;
   return layout;
 }
