@@ -53,8 +53,8 @@ export type ScreenProps = {
 /**
  * The page's layout: the model card with the answer beside it, the board in the verdict's color with a
  * wire from the card down into the GPU chip, then the controls, the legend above the context panel. It
- * fills the window. When the board has room to spare, it moves a quarter of it right and down, and the
- * header moves with it, so the card stays above the GPU. Below 900px it scrolls instead: the answer,
+ * fills the window. When the board has room to spare, it moves a third of it right and half of it down,
+ * and the header moves with it, so the card stays above the GPU. Below 900px it scrolls instead: the answer,
  * then the card right above the board; RAM under VRAM, controls stacked.
  */
 export function Screen({ state, question, card, cardRef, answer, loading, detail, legend, board, noBoard, controls }: ScreenProps) {
@@ -146,8 +146,8 @@ type FitBoardProps = BoardInput & {
 
 /**
  * The board at its natural size, shrunk to fit the space it has: width and height, or only width on a
- * small screen, which scrolls. Of the room it leaves, a quarter goes before the board on each side
- * (none on a small screen), and the rest after it.
+ * small screen, which scrolls. Of the room it leaves, a third goes before the board across and half
+ * above it (none on a small screen), and the rest after it.
  */
 function FitBoard({ ram, gpu, gpuNote, link, cardRef, onOffset, ...props }: FitBoardProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -158,9 +158,9 @@ function FitBoard({ ram, gpu, gpuNote, link, cardRef, onOffset, ...props }: FitB
   const fit = small ? size.width / natural.width : Math.min(size.width / natural.width, size.height / natural.height);
   const scale = size.width ? Math.min(1, fit) : 0;
   // A small screen's board starts at the top left, like the card above it.
-  const spare = (room: number, used: number) => (small || !scale ? 0 : Math.max(0, Math.floor((room - used * scale) / 4)));
-  const x = spare(size.width, natural.width);
-  const y = spare(size.height, natural.height);
+  const spare = (room: number, used: number, part: number) => (small || !scale ? 0 : Math.max(0, Math.floor((room - used * scale) * part)));
+  const x = spare(size.width, natural.width, 1 / 3);
+  const y = spare(size.height, natural.height, 1 / 2);
   useLayoutEffect(() => onOffset({ x, y }), [x, y, onOffset]);
   useLayoutEffect(() => () => onOffset({ x: 0, y: 0 }), [onOffset]);
   return (

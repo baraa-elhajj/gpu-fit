@@ -249,24 +249,24 @@ test("buttons show the pointer cursor", async ({ page }) => {
   }
 });
 
-test("a board with room to spare moves a quarter of it right and down, its card with it; the legend sits on the context panel", async ({ page }) => {
+test("a board with room to spare moves a third of it right and half of it down, its card with it; the legend sits on the context panel", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/?fixture=nvidia-small-slow");
   const board = (await page.getByRole("img").boundingBox())!;
   const card = (await page.getByRole("button", { name: "Model: Meta Llama 3.1 8B Instruct" }).boundingBox())!;
   const legend = (await page.locator("dl").boundingBox())!;
   const window = page.viewportSize()!;
-  // Across: of the room between the page's 56px margins, a quarter before the board, the rest after it.
+  // Across: of the room between the page's 56px margins, a third before the board, the rest after it.
   const left = board.x - 56;
   const right = window.width - 56 - (board.x + board.width);
   expect(left).toBeGreaterThan(100);
-  expect(Math.abs(3 * left - right)).toBeLessThan(6);
+  expect(Math.abs(2 * left - right)).toBeLessThan(6);
   expect(Math.abs(card.x - board.x)).toBeLessThan(2);
-  // Down: the card moves from the 44px margin as far as the board does, and three times that is left
-  // under the board, above the 20px gap before the controls.
+  // Down: the card moves from the 44px margin as far as the board does, and as much is left under the
+  // board, above the 20px gap before the controls.
   const down = card.y - 44;
-  expect(down).toBeGreaterThan(20);
-  expect(Math.abs(3 * down - (legend.y - 20 - (board.y + board.height)))).toBeLessThan(6);
+  expect(down).toBeGreaterThan(40);
+  expect(Math.abs(down - (legend.y - 20 - (board.y + board.height)))).toBeLessThan(4);
   // On a page with no room to spare nothing moves.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?fixture=nvidia-yes");
