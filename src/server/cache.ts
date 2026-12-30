@@ -10,8 +10,9 @@ const MAX_AGE = 24 * 60 * 60 * 1000;
 /**
  * Bump when `Model` changes shape, or what goes into it, so old entries are read again. 2: helper
  * files (vocabularies, LoRA adapters, MTP heads, draft models) are no longer versions or the context's source.
+ * 3: llama.cpp measures context for models whose pre-tokenizer it doesn't know (Qwen4), instead of a formula.
  */
-const FORMAT = 2;
+const FORMAT = 3;
 
 type Entry = { format: number; savedAt: number; model: Model };
 

@@ -71,9 +71,43 @@ const liveSources: ModelSources = {
       }
       if (!info) throw headerFailure(error);
     }
-    return { insights: await GgufInsights.from(info, await sharedLlama()), facts: headerFacts(info) };
+    return { insights: await GgufInsights.from(withoutPreTokenizer(info), await sharedLlama()), facts: headerFacts(info) };
   },
 };
+
+const PRE_TOKENIZER_KEY = "tokenizer.ggml.pre";
+
+/** The pre-tokenizer's key as a header holds it: the key's length (u64), the key, then its value's type (u32, 8 for a string). */
+const PRE_TOKENIZER_ENTRY = (() => {
+  const length = Buffer.alloc(8);
+  length.writeBigUInt64LE(BigInt(PRE_TOKENIZER_KEY.length));
+  const type = Buffer.alloc(4);
+  type.writeUInt32LE(8);
+  return Buffer.concat([length, Buffer.from(PRE_TOKENIZER_KEY, "latin1"), type]);
+})();
+
+/**
+ * The header with its pre-tokenizer's name hidden from llama.cpp, which `GgufInsights` hands it.
+ * `estimateContextResourceRequirementsV2` loads the model from its header to measure it, vocabulary
+ * included, and llama.cpp refuses a pre-tokenizer newer than itself, such as Qwen4's `qwen4`: it
+ * prints "failed to load model", and the estimate falls back to a formula that put Qwen4's context
+ * 2.4 to 4 times too high. The pre-tokenizer only picks how text is split, never memory: with no name
+ * llama.cpp uses its default, and every model that loaded before gives the same numbers. Renaming the
+ * key's last letter keeps every offset. Copies the header's bytes; the parsed metadata keeps the name.
+ */
+export function withoutPreTokenizer(info: GgufFileInfo): GgufFileInfo {
+  return {
+    ...info,
+    sourceData: info.sourceData.map((data) => {
+      if (data.type !== "buffer") return data;
+      const at = data.buffer.indexOf(PRE_TOKENIZER_ENTRY);
+      if (at < 0) return data;
+      const buffer = Buffer.from(data.buffer);
+      buffer.write("_", at + 8 + PRE_TOKENIZER_KEY.length - 1, "latin1");
+      return { type: "buffer", buffer };
+    }),
+  };
+}
 
 type ReadOptions = NonNullable<Parameters<typeof readGgufFileInfo>[1]>;
 

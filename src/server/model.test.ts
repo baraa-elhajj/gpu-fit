@@ -1,6 +1,9 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { savedTree } from "../../test/fixtures/hf.js";
-import type { GgufFileInfo } from "node-llama-cpp";
+import { readGgufFileInfo, type GgufFileInfo } from "node-llama-cpp";
 import type { TreeEntry } from "./files.js";
 import {
   contextMemory,
@@ -9,6 +12,7 @@ import {
   isWholeModel,
   loadModel,
   spliceParts,
+  withoutPreTokenizer,
   type ContextEstimator,
   type HeaderFacts,
   type ModelSources,
@@ -135,6 +139,48 @@ describe("whole model or helper, by its header", () => {
       architectureMetadata: { block_count: 41 },
     } as unknown as GgufFileInfo;
     expect(headerFacts(info)).toEqual(FACTS.qwen4);
+  });
+});
+
+describe("the header llama.cpp measures", () => {
+  /** A GGUF v3 header with no tensors and these string keys, padded to the default 32-byte alignment. */
+  function header(keys: Record<string, string>): Buffer {
+    const u32 = (n: number) => Buffer.from(new Uint32Array([n]).buffer);
+    const u64 = (n: number) => Buffer.from(new BigUint64Array([BigInt(n)]).buffer);
+    const text = (s: string) => Buffer.concat([u64(s.length), Buffer.from(s, "latin1")]);
+    const entries = Object.entries(keys).map(([key, value]) => Buffer.concat([text(key), u32(8), text(value)]));
+    const bytes = Buffer.concat([Buffer.from("GGUF"), u32(3), u64(0), u64(entries.length), ...entries]);
+    return Buffer.concat([bytes, Buffer.alloc((32 - (bytes.length % 32)) % 32)]);
+  }
+  const inMemory = (...buffers: Buffer[]) =>
+    ({ metadata: {}, sourceData: buffers.map((buffer) => ({ type: "buffer", buffer })) }) as unknown as GgufFileInfo;
+
+  test("a pre-tokenizer llama.cpp may not know (Qwen4's) is hidden by renaming its key, and nothing else changes", async () => {
+    const original = header({ "general.architecture": "qwen4exp", "tokenizer.ggml.model": "gpt2", "tokenizer.ggml.pre": "qwen4" });
+    const copy = Buffer.from(original);
+    const info = inMemory(original);
+    const shown = withoutPreTokenizer(info);
+    const [data] = shown.sourceData;
+    if (data?.type !== "buffer") throw new Error("expected the header's bytes");
+    expect(original.equals(copy)).toBe(true);
+    expect(shown.metadata).toBe(info.metadata);
+    expect(data.buffer).toHaveLength(original.length);
+    expect([...data.buffer].filter((byte, i) => byte !== original[i])).toHaveLength(1);
+
+    const dir = mkdtempSync(join(tmpdir(), "gpu-fit-gguf-"));
+    const path = join(dir, "header.gguf");
+    writeFileSync(path, data.buffer);
+    const { metadata } = await readGgufFileInfo(path, { readTensorInfo: false, logWarnings: false });
+    expect(metadata).toEqual({ general: { architecture: "qwen4exp" }, tokenizer: { ggml: { model: "gpt2", pr_: "qwen4" } } });
+  });
+
+  test("headers with no pre-tokenizer, and headers read from disk, go to llama.cpp as they are", () => {
+    const plain = header({ "general.architecture": "llama", "tokenizer.ggml.model": "llama" });
+    const disk = { type: "path", path: "/models/llama.gguf", length: 640 } as const;
+    const info = { ...inMemory(plain), sourceData: [{ type: "buffer", buffer: plain }, disk] } as unknown as GgufFileInfo;
+    const shown = withoutPreTokenizer(info);
+    expect(shown.sourceData[0]).toBe(info.sourceData[0]);
+    expect(shown.sourceData[1]).toBe(disk);
   });
 });
 
